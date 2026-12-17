@@ -261,6 +261,10 @@ The power buttons skip the bot and go straight to the Pterodactyl API, so they s
 bot is down. Everything else goes through the bot, so if the bot stops, the dashboard says the state
 is unknown instead of guessing.
 
+## Client mods
+
+[PTA Optimisation and Fixes Pack](https://github.com/Tomosnuclearbombos/pta-optimisation-and-fixes-pack) is a fork of NO Optimisation for Nuclear Option 0.35 with SoundLimit built in. [SoundLimit](https://github.com/Tomosnuclearbombos/nuclear-option-soundlimit) is also on its own.
+
 ## Discord
 
 [dsc.gg/pta-nukes](https://dsc.gg/pta-nukes). Ask there if you get stuck setting it up, or come
