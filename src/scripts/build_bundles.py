@@ -87,7 +87,7 @@ def dll_version_ok(src_dll=None, version=None):
 # Admin-side files (live at the bundle root; the bot/web CC + their launchers + templates).
 ADMIN_FILES = [
     "no_mapvote_bot.py", "cc_web.py", "webcc.html", "command_centre.py", "map_atlas.py", "acmi_live.py",
-    "settings_catalogue.json", "heartland_map.png", "ignus_map.png",
+    "settings_catalogue.json", "heartland_map.png", "ignus_map.png", "inverno_map.png",
     "config.example.json", "anz.nukestats.cfg.example",
     "webcc.bat", "commandcentre.bat", "status.bat", "say.bat",
 ]

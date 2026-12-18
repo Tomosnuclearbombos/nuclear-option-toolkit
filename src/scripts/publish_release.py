@@ -208,7 +208,7 @@ def main(argv=None):
     clean = os.path.join(out, "_clean")
     extras_zip = os.path.join(out, "live-map-extras.zip")
     with zipfile.ZipFile(extras_zip, "w", zipfile.ZIP_DEFLATED) as z:
-        for m in ("acmi_live.py", "heartland_map.png", "ignus_map.png"):
+        for m in ("acmi_live.py", "heartland_map.png", "ignus_map.png", "inverno_map.png"):
             if not os.path.exists(os.path.join(clean, m)):
                 raise SystemExit("live-map-extras: %s missing from the clean tree" % m)
             z.write(os.path.join(clean, m), m)

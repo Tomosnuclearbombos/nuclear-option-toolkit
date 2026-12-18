@@ -9,22 +9,22 @@ server is running, and most take effect on the next tick. The few that need a re
 ## Contents
 
 - [Messages & Feed](#messages--feed), 5 settings
-- [Scoring & Ranks](#scoring--ranks), 16 settings
+- [Scoring & Ranks](#scoring--ranks), 18 settings
 - [Rank + Fund catch-up](#rank--fund-catch-up), 3 settings
 - [Match](#match), 14 settings
 - [End of Match & Votes](#end-of-match--votes), 7 settings
 - [Team Balance](#team-balance), 17 settings
-- [Moderation](#moderation), 18 settings
+- [Moderation](#moderation), 22 settings
 - [Anti-Grief](#anti-grief), 24 settings
 - [PvE](#pve), 1 setting
-- [AI & Performance](#ai--performance), 21 settings
+- [AI & Performance](#ai--performance), 35 settings
 
 ## Messages & Feed
 
 ### Custom chat
-The plugin writes its own chat and join lines (faction colours; rank tags when the rank ladder is on). OFF = chat stays completely native - no rewriting at all.
+Off by default since game 0.35. ON = the plugin writes its own chat and join lines (faction colours; rank tags when the rank ladder is on). OFF = chat stays completely native - no rewriting at all.
 
-*Default: `on`*
+*Default: `off`*
 
 ### Native / commands
 Registers the plugin's and the bot's commands as the game's own "/" commands, so they show in the game's command list. Typing them with "!" still works. Needs a game server restart to apply.
@@ -32,9 +32,14 @@ Registers the plugin's and the bot's commands as the game's own "/" commands, so
 *Default: `on`*
 
 ### Rank server tag
-Sets each player's server tag (shown next to their name) to their rank. Rank only. Players only see it with server tags turned on in the game's chat settings.
+Sets each player's server tag to their rank. Rank only. The game shows it in chat and on the leaderboard.
 
 *Default: `on`*
+
+### Coloured rank tags
+Shows the rank tag in its colour. Off by default: with the colour code in the tag the game's text to speech does not read that player's lines when the chat filter is on.
+
+*Default: `off`*
 
 ### Remote command for the bot
 Registers the "nukestats" remote command on the game's remote-command port, so the bot can send plugin commands straight to the game instead of dropping plugin_cmd files (it falls back to the files on its own). Anyone who can reach the remote-command port can run plugin commands through it, and in the standard setup the relay port is reachable from the internet. Turn this off if you don't want that: the bot then sends plugin commands as plugin_cmd files. Needs a game server restart to apply.
@@ -127,6 +132,16 @@ Only applies when In-game score changes is on. In-game score per jamming bonus, 
 Only applies when In-game score changes is on. In-game score per player credited with a base capture, replacing the game's share.
 
 *Default: `150`, range 0–1000*
+
+### Give money to a teammate (/give)
+Players can give some of their in-game funds to a teammate with /give player amount (in millions), up to what they have.
+
+*Default: `off`*
+
+### Plane back for a rescued pilot
+Only applies when In-game score changes is on. A downed pilot brought home puts one plane of that type back in the stock of the side that brought them home, one per downed aircraft.
+
+*Default: `off`*
 
 ## Rank + Fund catch-up
 
@@ -433,6 +448,26 @@ Auto-punishes friendly fire: 1st = eject+warning, 2nd = kick+rank reset, 3rd = p
 
 *Default: `on`*
 
+### Check your fire: damage below
+A friendly kill under this much damage (guns and ramming) first gets a private check your fire warning instead of counting. 0 = off. 1000 is a good value.
+
+*Default: `0`, range 0–100000*
+
+### Check your fire: warnings per match
+How many check your fire warnings a player gets in a match before low damage friendly kills count.
+
+*Default: `2`, range 0–10*
+
+### Moderator SteamIDs
+Comma-separated SteamIDs of moderators. They get /modkick player reason (kick until the next match) and /rules. Empty = no moderators.
+
+*Default: `(empty)`*
+
+### Server rules (/rules)
+The rules /rules posts in chat. Separate lines with \n. A line starting with a number is a rule, the others are indented under it.
+
+*Default: `(empty)`*
+
 ## Anti-Grief
 
 ### Absorb Send-Buffer Overflow
@@ -668,3 +703,73 @@ Stops purely visual moving parts on the server: the wake foam on ships and the h
 Seconds between full per-player stats snapshots sent to the bot.
 
 *Default: `10`, range 2–60*
+
+### AI buys planes
+The AI side buys planes with its team money when it is under its AI cap and has no spare plane of a wanted type.
+
+*Default: `off`*
+
+### AI buys: missions
+Comma-separated mission name prefixes it works on. Blank = nowhere.
+
+*Default: `Escalation,Terminal Control`*
+
+### AI buys: plane mix
+Plane:weight the AI picks by, among the types the mission builds for that side and the pool can afford.
+
+*Default: `Ifrit:30,Revoker:30,Vortex:30,Darkreach:15,Medusa:15,Alkyon:6,Compass:6,Vagrant:6,Brawler:2,Cricket:2,Ibis:2,Chicane:2,Tarantula:0.5`*
+
+### AI buys: when none of these spare
+The AI buys only when it has none of these spare.
+
+*Default: `Ifrit,Revoker,Vortex,Darkreach,Medusa`*
+
+### AI buys: seconds between
+At most one purchase per AI side every this many seconds.
+
+*Default: `20`, range 1–600*
+
+### AI buys: income matches players
+Whenever the other side pays its players (every 30 s), the AI side gets the same amount.
+
+*Default: `on`*
+
+### AI buys: extra income a minute
+Extra money ($M) a minute for the AI side. 0 = none.
+
+*Default: `0`, range 0–10000*
+
+### AI buys: extra income per player
+Extra money ($M) a minute for the AI side for every player on the other side. 0 = none.
+
+*Default: `0`, range 0–10000*
+
+### AI buys: players' side too
+The AI on the players' side also buys planes with that side's money.
+
+*Default: `off`*
+
+### AI buys: players' side keeps
+The players' side AI never spends that side's pool below this ($M).
+
+*Default: `500`, range 0–100000*
+
+### AI launches jets first
+Only does something while AI buys planes is on: the AI side launches jets first and buys one before falling back on helicopters and Crickets.
+
+*Default: `on`*
+
+### Jets first: seconds between helicopters
+While jets can launch, at most one helicopter per this many seconds.
+
+*Default: `180`, range 0–3600*
+
+### Jets first: helicopter share
+While jets can launch, helicopters may hold at most this share of the AI cap.
+
+*Default: `0.34`, range 0–1*
+
+### Jets first: free Cricket minutes
+Crickets launch freely this long into a match, after that only when no jet or plane can.
+
+*Default: `5`, range 0–600*

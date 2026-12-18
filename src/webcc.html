@@ -876,7 +876,8 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;',
 // ── live map: pan/zoom slippy map over a baked terrain PNG ────────────────────
 // All overlays (grid, coordinate gutters, bases, blips) are drawn in SCREEN space so
 // they stay crisp at any zoom; the terrain PNG is the only thing that scales.
-function grid_ref(d,x,z){return String.fromCharCode(65+Math.floor((d.znorth-z)/d.cell))+(Math.floor((x-d.xmin)/d.cell)+1);}
+function grid_ref(d,x,z){const r=Math.floor((d.znorth-z)/d.cell),c=Math.floor((x-d.xmin)/d.cell)+1;
+  if(r<0||r>15||c<0||c>d.gcols)return'';return String.fromCharCode(65+r)+c;}   // outside the game grid: no label, as in the game
 // ── hierarchical major/minor grid: each major cell (A1..) subdivides into a 10x10 minor grid.
 // A minor address = MajorRow + minorRow(a..j) + ((MajorCol+1)*10 + minorCol). e.g. cell A1 -> Aa10..Aj19,
 // cell B3 -> Ba30..Bj39, Ignus P15 -> Pa150..Pj159. (Meteorological / SAR sector-grid convention.)
@@ -886,14 +887,17 @@ function majRow(d,z){return Math.floor((d.znorth-z)/d.cell);}
 function majCol(d,x){return Math.floor((x-d.xmin)/d.cell);}
 function minRow(d,z){const f=(d.znorth-z)/d.cell;return Math.floor((f-Math.floor(f))*SUB);}
 function minCol(d,x){const f=(x-d.xmin)/d.cell;return Math.floor((f-Math.floor(f))*SUB);}
-function worldToGridLabel(d,x,z){const R=majRow(d,z),C=majCol(d,x);if(R<0||C<0)return'';
-  return String.fromCharCode(65+R)+String.fromCharCode(97+minRow(d,z))+((C+1)*SUB+minCol(d,x));}
+function worldToGridLabel(d,x,z){const R=majRow(d,z),C=majCol(d,x);if(R<0||R>15||C<-1||C>=d.gcols)return'';   // C -1 = the game's column 0
+  return String.fromCharCode(65+R)+String.fromCharCode(97+minRow(d,z))+String((C+1)*SUB+minCol(d,x)).padStart(2,'0');}
 const GUT_L=26,GUT_T=20;                       // coordinate-gutter sizes (css px)
 let mapImg=null,view={scale:1,base:1,panX:0,panY:0,init:false};
 // Sharp terrain pictures (owner's 4096 / 8192 px exports, 2026-10-05) cover the game's exact terrain grid, measured
 // against the terrain meshes in the game files: Heartland = 16 x 16 tiles of 5120 m = +-40960 m, Ignus = +-81920 x
 // +-40960 m, both centred on 0. The old 1254 / 1795 px pictures keep the atlas bounds they were calibrated to.
-const HD_MAP_BOUNDS={heartland:[-40960,40960,40960,-40960],ignus:[-81920,81920,40960,-40960]};
+// Inverno (Update 0.35, 2026-12-18): inverno_map.png is the game's own map-screen picture of the 163840 m terrain
+// (+-81920 m, centred on 0), coloured with heartland_map.png's grey-to-green table; Cold Front airbases land on
+// their runways in it.
+const HD_MAP_BOUNDS={heartland:[-40960,40960,40960,-40960],ignus:[-81920,81920,40960,-40960],inverno:[-81920,81920,81920,-81920]};
 function mapImgBounds(){const b=(mapImg&&mapImg.naturalWidth>=3000)?HD_MAP_BOUNDS[atlasKey]:null;
   return b?{x0:b[0],x1:b[1],z0:b[2],z1:b[3]}:{x0:atlas.x0,x1:atlas.x1,z0:atlas.z0,z1:atlas.z1};}
 // A 4096-8192 px picture drawn every frame cost ~25 ms (was 4). So: halved copies are made once when it loads (the
@@ -934,7 +938,8 @@ function mapM(){const wrap=$('#map').parentElement;const W=wrap.clientWidth||10,
   return{W,H,ix:GUT_L,iy:GUT_T,iw:Math.max(1,W-GUT_L),ih:Math.max(1,H-GUT_T)};}
 function span(){return{w:atlas.x1-atlas.x0,h:atlas.z0-atlas.z1};}           // calibrated terrain bounds (ACCURATE - drives pips)
 function ext(){const g=atlas.gcols||Math.round((atlas.x1-atlas.x0)/atlas.cell)+6;   // FULL a1..p{g} grid extent
-  return{xL:atlas.xmin,xR:atlas.xmin+g*atlas.cell,zT:atlas.znorth,zB:atlas.znorth-16*atlas.cell};}
+  const c0=Math.min(atlas.x0,atlas.x1)<atlas.xmin?1:0;   // + the game's column 0 (one cell left of xmin) where the terrain reaches it (Inverno)
+  return{xL:atlas.xmin-c0*atlas.cell,xR:atlas.xmin+g*atlas.cell,zT:atlas.znorth,zB:atlas.znorth-16*atlas.cell};}
 function w2cx(wx){return mapM().ix+(wx-atlas.x0)*view.scale+view.panX;}
 function w2cy(wz){return mapM().iy+(atlas.z0-wz)*view.scale+view.panY;}
 function c2wx(cx){const m=mapM();return atlas.x0+(cx-m.ix-view.panX)/view.scale;}
@@ -1133,7 +1138,7 @@ function wpnCol(f){const [r,g,b]=_hexRgb(facColor(f));const t=0.55,R=r+(255-r)*t
 // 2. DOUBLE RESAMPLING: the sprite was shrunk into a small canvas, then resampled AGAIN when drawn turned and at a
 //    fractional position. Now each icon is drawn once from a 2x copy of the 512 px source, already turned (5 degree
 //    steps), tinted and outlined, and placed on whole screen pixels with no further scaling.
-const VIDEO_PPM={heartland:0.006,ignus:0.005333}, ICON_STEP=5, ICON_CACHE_MAX=4000;
+const VIDEO_PPM={heartland:0.006,ignus:0.005333,inverno:0.0036}, ICON_STEP=5, ICON_CACHE_MAX=4000;   // Inverno: the video Layout for +-100 km (map + 2 squares a side)
 let ICON_SCALE=1;
 function iconScale(){if(!atlas)return 1;const m=mapM(),s=span();
   const base=Math.min(m.iw/s.w,m.ih/s.h);                                     // the default (fit) view, not the zoom
@@ -1231,7 +1236,7 @@ function drawMinorGrid(ctx,m){
   const e=ext();
   const wxL=Math.max(e.xL,c2wx(m.ix)),wxR=Math.min(e.xR,c2wx(m.ix+m.iw));
   const wzT=Math.min(e.zT,c2wy(m.iy)),wzB=Math.max(e.zB,c2wy(m.iy+m.ih));
-  const c0=Math.max(0,Math.floor((wxL-atlas.xmin)/cell)),c1=Math.floor((wxR-atlas.xmin)/cell);
+  const c0=Math.max(Math.floor((e.xL-atlas.xmin)/cell),Math.floor((wxL-atlas.xmin)/cell)),c1=Math.floor((wxR-atlas.xmin)/cell);   // from ext()'s first column (the game's column 0 on Inverno)
   const r0=Math.max(0,Math.floor((atlas.znorth-wzT)/cell)),r1=Math.floor((atlas.znorth-wzB)/cell);
   ctx.lineWidth=1;ctx.strokeStyle='rgba(120,205,150,.08)';ctx.beginPath();
   for(let c=c0;c<=c1;c++)for(let k=1;k<SUB;k++){const cx=Math.round(w2cx(atlas.xmin+c*cell+k*step))+.5;
@@ -1246,7 +1251,7 @@ function drawMinorGrid(ctx,m){
     for(let rr=0;rr<SUB;rr++)for(let cc=0;cc<SUB;cc++){
       const cx=w2cx(atlas.xmin+c*cell+(cc+0.5)*step),cy=w2cy(atlas.znorth-r*cell-(rr+0.5)*step);
       if(cx<m.ix+6||cx>m.ix+m.iw-6||cy<m.iy+6||cy>m.iy+m.ih-6)continue;
-      ctx.fillText(String.fromCharCode(65+r)+String.fromCharCode(97+rr)+((c+1)*SUB+cc),cx,cy);}
+      ctx.fillText(String.fromCharCode(65+r)+String.fromCharCode(97+rr)+String((c+1)*SUB+cc).padStart(2,'0'),cx,cy);}
 }
 function drawGutters(ctx,m){
   ctx.fillStyle='#0a131e';ctx.fillRect(0,0,m.W,m.iy);ctx.fillRect(0,0,m.ix,m.H);
@@ -2220,6 +2225,8 @@ const AIRCRAFT_CATALOG=[
   {ins:'EW-25',  lab:'EW-25 Medusa'},
   {ins:'SFB-81', lab:'SFB-81 Darkreach'},
   {ins:'AB-4',   lab:'Alkyon AB-4'},
+  {ins:'C-75',   lab:'C-75 Mercator'},
+  {ins:'Q-4D',   lab:'Q-4D Hammerhead'},
   {ins:'UFO',    lab:'??? (UFO)'},
 ];
 function suggestions(val){
@@ -3899,18 +3906,19 @@ function _tkUnitsRow(r,row){
   return row('Killed in this blast',html);
 }
 function _isAdminModReport(r){
-  return String((r&&r.method)||'')==='admin'||String((r&&r.source)||'')==='admin';
+  return String((r&&r.method)||'')==='admin'||['admin','moderator','player'].indexOf(String((r&&r.source)||''))>=0;
 }
 function repDetailHtml(r){
   if(_isAdminModReport(r)){
     const when=r.ts?new Date(r.ts*1000).toLocaleString([],{hour12:false}):'—';
-    const actWord=r.action==='ban'?'Banned':r.action==='kick'?'Kicked (session-block until unkick)':r.action==='warn'?'Warned + ejected':String(r.action||'action');
+    const src=String(r.source||'');
+    const actWord=src==='player'?'None: this player sent the report':src==='moderator'&&r.action==='kick'?'Kicked until the next match':r.action==='ban'?'Banned':r.action==='kick'?'Kicked (session-block until unkick)':r.action==='warn'?'Warned + ejected':String(r.action||'action');
     const row=function(k,v){return '<div style="display:flex;gap:10px;padding:3px 0"><div class="dim" style="flex:0 0 120px">'+k+'</div><div style="flex:1;min-width:0;overflow-wrap:anywhere;white-space:normal">'+v+'</div></div>';};
     const edge=r.action==='ban'?'var(--bad)':'var(--warn)';
     return '<div style="background:var(--inset);border:1px solid '+edge+';border-radius:9px;padding:12px 14px;font-size:12.5px;max-width:760px;white-space:normal;overflow-wrap:anywhere">'
-      +'<div style="font-weight:700;margin-bottom:8px">🛡 Admin moderation</div>'
+      +'<div style="font-weight:700;margin-bottom:8px">'+(src==='player'?'📨 Player report':src==='moderator'?'🛡 Moderator kick':'🛡 Admin moderation')+'</div>'
       +'<div style="margin:0 0 9px;padding:7px 10px;background:rgba(255,180,80,.08);border-left:3px solid '+edge+';border-radius:4px;color:#f0d9b8">'
-      +'Operator action from WebCC / command centre. Logged automatically for the Moderation activity trail.</div>'
+      +(src==='player'?'Sent with /report. The player on this row is the one who sent it.':src==='moderator'?'A moderator used /modkick in game.':'Operator action from WebCC / command centre. Logged automatically for the Moderation activity trail.')+'</div>'
       +row('Player',esc(r.name||'?')+' <span class="mono dim" style="font-size:11px">'+esc(r.id||'')+'</span>')
       +row('Reason','<b>'+esc(r.reason||'—')+'</b>')
       +row('Action taken','<b>'+esc(actWord)+'</b>')
@@ -4014,15 +4022,15 @@ function renderReports(){
       const act=r.action==='ban'?'<span style="color:var(--bad);font-weight:700">banned</span>'
         :r.action==='kick'?'<span style="color:var(--warn);font-weight:700">kicked</span>'
         :r.action==='warn'?'<span style="color:var(--warn)">warned + ejected</span>'
-        :r.action==='report'?'<span style="color:#5df2a0">flagged · not counted</span>'
+        :r.action==='report'?(r.source==='player'?'<span style="color:#5df2a0">player report</span>':'<span style="color:#5df2a0">flagged · not counted</span>')
         :'<span class="dim">flagged</span>';
-      const banBtn=r.banned
+      const banBtn=r.source==='player'?'':r.banned
         ? '<button class="sm" data-sid="'+esc(String(r.id||''))+'" onclick="repBan(this.dataset.sid,true)">Unban</button>'
         : '<button class="sm bad" data-sid="'+esc(String(r.id||''))+'" data-name="'+esc(String(r.name||''))+'" onclick="repBan(this.dataset.sid,false,this.dataset.name)">Ban</button>';
       const bl=blBy[r.id];
       const seq=(r.seq||0), open=_repOpen.has(seq);
       const isAdmin=String(r.method||'')==='admin'||String(r.source||'')==='admin';
-      const methodCell=isAdmin?'admin':(esc(repCauseChip(r))||'—');
+      const methodCell=r.source==='player'?'report':r.source==='moderator'?'moderator':isAdmin?'admin':(esc(repCauseChip(r))||'—');
       h+='<tr class="reprow" style="border-top:1px solid var(--bd2);cursor:pointer" data-seq="'+seq+'" onclick="repRowClick(event,'+seq+')">'
         +'<td style="text-align:center;color:var(--dim);width:18px" title="'+(open?'Hide':'Show')+' details">'+(open?'▾':'▸')+'</td>'
         +'<td class="mono" style="color:var(--dim)">'+esc(tm)+'</td>'
@@ -4037,7 +4045,7 @@ function renderReports(){
         +'<td class="mono">'+(r.count?String(r.count):'—')+'</td>'
         +'<td class="mono">'+(r.rate?(r.rate+'/s'):'—')+'</td>'
         +'<td>'+act+(r.banned?' · <span style="color:var(--bad)">BAN</span>':'')+'</td>'
-        +'<td style="text-align:right;white-space:nowrap"><button class="sm" onclick="event.stopPropagation();repLogBan('+seq+')" title="Record this ban under the player\'s name (repeat-offender log)">📌 Log</button> '+banBtn+' <button class="sm" onclick="event.stopPropagation();clearReport('+seq+')" title="Remove this report">Clear</button></td></tr>';
+        +'<td style="text-align:right;white-space:nowrap">'+(r.source==='player'?'':'<button class="sm" onclick="event.stopPropagation();repLogBan('+seq+')" title="Record this ban under the player\'s name (repeat-offender log)">📌 Log</button> ')+''+banBtn+' <button class="sm" onclick="event.stopPropagation();clearReport('+seq+')" title="Remove this report">Clear</button></td></tr>';
       h+='<tr class="repdetailrow" style="'+(open?'':'display:none')+'"><td></td><td colspan="9" style="padding:0 8px 12px">'+repDetailHtml(r)+'</td></tr>';
     }
     h+='</tbody></table>';

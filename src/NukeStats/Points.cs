@@ -22,6 +22,7 @@ namespace NukeStats
     internal static class Points
     {
         internal static ConfigEntry<bool>  Enabled;
+        internal static ConfigEntry<bool> ReturnPlane;
         internal static ConfigEntry<float> PilotCollected, PilotReturned, Repair, DeployUnit, SupplyDrop, ReconBonus, JammingBonus, Capture;
         internal static ConfigEntry<int>   DeployGateSeconds;
 
@@ -29,8 +30,9 @@ namespace NukeStats
         [ThreadStatic] static bool _own;
 
         // pilots collected and not yet returned, per collecting aircraft (instance id)
-        sealed class Load { internal Aircraft ac; internal Player p; internal int rescued, captured; }
+        sealed class Load { internal Aircraft ac; internal Player p; internal int rescued, captured; internal readonly List<(PersistentID wreck, UnitDefinition def)> planes = new List<(PersistentID, UnitDefinition)>(); }
         static readonly Dictionary<int, Load> _loads = new Dictionary<int, Load>();
+        static readonly HashSet<PersistentID> _planesOwed = new HashSet<PersistentID>();   // one plane per downed aircraft, not per crew seat
         static readonly HashSet<int> _pilotsSeen = new HashSet<int>();      // a pilot is counted once, even if Capture runs twice
         static readonly Dictionary<string, (int acId, float t)> _spawned = new Dictionary<string, (int, float)>(StringComparer.Ordinal);
         static float _nextTick;
@@ -50,6 +52,7 @@ namespace NukeStats
             DeployGateSeconds = config.Bind("Points", "DeployGateSeconds", 120, "Deploys and supply drops only score from this many seconds after the dropping aircraft spawned. Only used while Points.Enabled is on.");
             ReconBonus     = config.Bind("Points", "ReconBonus", 5f, "Score per spotting bonus (the game pays it when the spotting threshold is reached), replacing the game's value. Only used while Points.Enabled is on.");
             JammingBonus   = config.Bind("Points", "JammingBonus", 15f, "Score per jamming bonus, replacing the game's value. Only used while Points.Enabled is on.");
+            ReturnPlane    = config.Bind("Points", "ReturnPlane", false, "A downed pilot brought home puts one plane of that pilot's type back in the stock of the side that brought them home (one per downed aircraft). Only used while Points.Enabled is on.");
             Capture        = config.Bind("Points", "Capture", 150f, "Score per player credited with a base capture, replacing the game's share. Only used while Points.Enabled is on.");
         }
 
@@ -61,7 +64,7 @@ namespace NukeStats
         // Every mission change: nothing carries over.
         internal static void Reset()
         {
-            _loads.Clear(); _pilotsSeen.Clear(); _spawned.Clear();
+            _loads.Clear(); _pilotsSeen.Clear(); _spawned.Clear(); _planesOwed.Clear();
         }
 
         // Player.SetAircraft postfix: the new aircraft's spawn time, for the deploy gate.
@@ -109,6 +112,11 @@ namespace NukeStats
             int id = ac.GetInstanceID();
             if (!_loads.TryGetValue(id, out var l) || l.ac != ac || l.p != player) _loads[id] = l = new Load { ac = ac, p = player };
             if (captured) l.captured++; else l.rescued++;
+            // The type is read now: the wreck is usually gone by the landing, the PersistentUnit record is not. The wreck is
+            // only marked as paid when the plane is added, so a lost collector leaves it for another crew member.
+            if (ReturnPlane.Value && pilot is PilotDismounted pd && pd.parentUnit.IsValid && !_planesOwed.Contains(pd.parentUnit)
+                && UnitRegistry.TryGetPersistentUnit(pd.parentUnit, out var pu) && pu.definition is AircraftDefinition)
+                l.planes.Add((pd.parentUnit, pu.definition));
             return true;
         }
 
@@ -167,22 +175,33 @@ namespace NukeStats
             if (l.rescued > 0) Pay(l.p, null, each * l.rescued, FactionHQ.RewardType.RescuePilots);
             if (l.captured > 0) Pay(l.p, null, each * l.captured, FactionHQ.RewardType.CapturePilots);
             NukeStatsPlugin.Log?.LogInfo($"[points] +{each * (l.rescued + l.captured):0.#} {NukeStatsPlugin.RawNameOf(l.p)}: {l.rescued} rescued + {l.captured} captured pilot(s) returned ({how})");
+            FactionHQ hq = l.ac != null ? l.ac.NetworkHQ : null;              // the side that brought them home (a capture adds to the captor)
+            if (hq == null || l.planes.Count == 0) return;
+            foreach (var (wreck, def) in l.planes)
+            {
+                if (!_planesOwed.Add(wreck)) continue;                        // another crew member of that aircraft already brought it back
+                try { hq.AddSupplyUnit(def, 1); NukeStatsPlugin.Log?.LogInfo($"[points] +1 {def.unitName} to {hq.faction?.factionName} stock (pilot brought home by {NukeStatsPlugin.RawNameOf(l.p)})"); }
+                catch (Exception e) { NukeStatsPlugin.Log?.LogError("[points] AddSupplyUnit: " + e); }
+            }
         }
 
-        // MountedCargo.ActivateCargoVehicle postfix: runs once per item that leaves a cargo aircraft, on the server.
-        internal static void OnCargoDeployed(MountedCargo mc, Unit cargoUnit)
+        // CargoPointsPatch postfix: runs once per item that leaves a cargo aircraft, on the server.
+        internal static void OnCargoDeployed(Unit carrier, Unit cargoUnit)
         {
-            if (!On || mc == null || cargoUnit == null) return;
+            if (!On || carrier == null || cargoUnit == null) return;
             try
             {
-                Aircraft ac = mc.attachedUnit as Aircraft;
+                Aircraft ac = carrier as Aircraft;
                 Player p = ac != null ? ac.Player : null;
                 if (p == null) return;                                   // AI transports use the same path
-                WeaponInfo info = mc.info;
-                bool supply = info != null && (info.rearmGround || info.rearmShip);
+                // 0.35: one cargo bay weapon carries any mix of units, so its WeaponInfo no longer says what left it. The supply
+                // items (munitions container and pallets, naval container and pallet) are the Containers with a Rearmer, Naval on
+                // the naval ones. A munitions truck also has a Rearmer but is a vehicle: a unit deploy.
+                Rearmer rearmer = null;
+                bool supply = cargoUnit is Container && cargoUnit.TryGetComponent(out rearmer);
                 bool unit = !supply && cargoUnit is GroundVehicle;
                 if (!supply && !unit) return;                            // fuel containers are not on the list
-                string what = supply ? (info.rearmShip ? "naval supply drop" : "ammo drop") : "unit deployed";
+                string what = supply ? (rearmer.Naval ? "naval supply drop" : "ammo drop") : "unit deployed";
                 string sid = NukeStatsPlugin.Sid(p);
                 float age = -1f;
                 if (!string.IsNullOrEmpty(sid) && _spawned.TryGetValue(sid, out var s) && s.acId == ac.GetInstanceID()) age = Time.time - s.t;
@@ -214,17 +233,24 @@ namespace NukeStats
         }
     }
 
-    // Unit deploys and supply drops. ActivateCargoVehicle is the end of PushCargoOut, which only the server branch
-    // of MountedCargo.RailLaunch starts, once per cargo item (MountedCargo.cs:358-417).
-    [HarmonyPatch(typeof(MountedCargo), "ActivateCargoVehicle")]
+    // Unit deploys and supply drops. 0.35 removed MountedCargo: the server branch of CarriedUnit.Deploy spawns each cargo
+    // item and then calls exactly one of these four on it, with the carrying aircraft: RpcAirdrop above 5 m, DeployFromRamp
+    // on the ground.
+    [HarmonyPatch]
     internal static class CargoPointsPatch
     {
         static bool _fired;
-        static void Postfix(MountedCargo __instance, Unit cargoUnit)
+        static System.Collections.Generic.IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            foreach (var t in new[] { typeof(GroundVehicle), typeof(Container) })
+                foreach (var name in new[] { "RpcAirdrop", "DeployFromRamp" })
+                    yield return AccessTools.Method(t, name, new[] { typeof(Unit) }) ?? throw new System.MissingMethodException(t.Name, name);
+        }
+        static void Postfix(Unit __instance, Unit __0)
         {
             NukeStatsPlugin.Trace("CargoPointsPatch");
-            if (!_fired) { _fired = true; NukeStatsPlugin.Log?.LogInfo("[diag] ActivateCargoVehicle hooked (deploy and supply drop points)"); }
-            Points.OnCargoDeployed(__instance, cargoUnit);
+            if (!_fired) { _fired = true; NukeStatsPlugin.Log?.LogInfo("[diag] cargo deploy hooked (deploy and supply drop points)"); }
+            Points.OnCargoDeployed(__0, __instance);
         }
     }
 }

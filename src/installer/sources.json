@@ -141,7 +141,7 @@
       "name": "Web command centre",
       "role": "toolkit", "target": "admin", "required": true, "platform": "any",
       "fetch": { "method": "repo-dir", "src": ".",
-        "files": ["cc_web.py", "webcc.html", "command_centre.py", "map_atlas.py", "settings_catalogue.json", "heartland_map.png", "ignus_map.png"] },
+        "files": ["cc_web.py", "webcc.html", "command_centre.py", "map_atlas.py", "settings_catalogue.json", "heartland_map.png", "ignus_map.png", "inverno_map.png"] },
       "dest": ".",
       "latest": { "how": "toolkit_self_update" },
       "integrity": { "type": "repo" },

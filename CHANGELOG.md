@@ -2,6 +2,24 @@
 
 What changed in each public release. Every GitHub release shows its own section from this file.
 
+## [3.0.0] 2026-12-18
+
+* **Built for game 0.35.** The plugin is built against the 0.35 game files. The 2.1.0 plugin does not build against them.
+* **Cargo, team kill and fleet order hooks.** Updated for 0.35: unit deploy and supply drop points, team kill detection (a flood death is not a team kill) and command limits.
+* **Hook check at start.** A hook whose arguments no longer fit the game is taken off and logged instead of running.
+* **Inverno on the live map.** The web panel draws Inverno Highlands with its bases and grid.
+* **New PvP missions in the map vote.** Cold Front, Permafrost and Supremacy.
+* **New aircraft.** C-75 Mercator and Q-4D Hammerhead in the panel and the bot.
+* **The game's own chat by default.** Custom chat is now off by default, and rank tags are plain by default (`Chat.TagColours`). Existing settings files keep what they have.
+* **Mission pilots stay.** The pilot clean-up leaves pilots the mission placed.
+* **Map vote match length.** The admin command that sets the map vote now takes the match length for a mission group.
+* **Give money to a teammate.** `/give player amount` moves some of your in-game funds to someone on your team. Off by default (`Give.Enabled`).
+* **Moderators.** SteamIDs under `Moderators.SteamIds` get `/modkick player reason` (kick until the next match) and `/rules` (posts your rules from `Moderators.Rules`). Nobody is a moderator until you add them.
+* **The AI buys planes.** With `AiBuy.Enabled` on, the AI side buys planes with its team money and launches jets before helicopters. Off by default.
+* **Plane back for a rescued pilot.** With `Points.ReturnPlane` on (and In-game score changes on), a pilot brought home puts one plane back in stock. Off by default.
+* **Check your fire.** Set `Teamkill.WarnBelow` and a light friendly kill gets a private warning before it counts. Off by default.
+* **Reports.** `/report` lets a player report cheating, behaviour or a server issue. It shows on the web panel's Moderation tab, and goes to a Discord webhook if you set `report.discord_webhook` in config.json.
+
 ## [2.1.0] 2026-10-31
 
 * **Built for game 0.34.6.** The plugin is built against the 0.34.6 game files. Building it yourself now also needs `UniTask.dll` from the game's `NuclearOptionServer_Data/Managed` folder in `libs/`.

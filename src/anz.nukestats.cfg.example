@@ -15,6 +15,52 @@ Enabled = true
 PreferredAirbases = 3
 
 
+[AiBuy]
+## The AI side buys planes with its team money when it is under its AI cap and has no spare plane of a wanted type.
+Enabled = false
+
+## Comma-separated mission name prefixes it works on. Blank = nowhere.
+Missions = Escalation,Terminal Control
+
+## Plane:weight the AI picks by, among the types the mission builds for that side and the pool can afford.
+Mix = Ifrit:30,Revoker:30,Vortex:30,Darkreach:15,Medusa:15,Alkyon:6,Compass:6,Vagrant:6,Brawler:2,Cricket:2,Ibis:2,Chicane:2,Tarantula:0.5
+
+## The AI buys only when it has none of these spare.
+TriggerTypes = Ifrit,Revoker,Vortex,Darkreach,Medusa
+
+## At most one purchase per AI side every this many seconds.
+CooldownSeconds = 20
+
+## Whenever the other side pays its players (every 30 s), the AI side gets the same amount.
+MatchIncome = true
+
+## Extra money ($M) a minute for the AI side. 0 = none.
+IncomePerMinute = 0
+
+## Extra money ($M) a minute for the AI side for every player on the other side. 0 = none.
+IncomePerPlayer = 0
+
+## The AI on the players' side also buys planes with that side's money.
+HumanSide = false
+
+## The players' side AI never spends that side's pool below this ($M).
+HumanKeepFunds = 500
+
+
+[AiLaunch]
+## Only does something while AI buys planes is on: the AI side launches jets first and buys one before falling back on helicopters and Crickets.
+Enabled = true
+
+## While jets can launch, at most one helicopter per this many seconds.
+HeliEverySeconds = 180
+
+## While jets can launch, helicopters may hold at most this share of the AI cap.
+HeliShare = 0.34
+
+## Crickets launch freely this long into a match, after that only when no jet or plane can.
+CricketFreeMinutes = 5
+
+
 [AirbaseTaxi]
 ## AI taxi/takeoff fixes (parts of Appulcake's AI Plane Unstuck, MIT) so AI get off the ground at busy airbases.
 Enabled = true
@@ -59,14 +105,17 @@ NewJoinerSeconds = 900
 
 
 [Chat]
-## The plugin writes its own chat and join lines (faction colours; rank tags when the rank ladder is on). OFF = chat stays completely native - no rewriting at all.
-CustomChat = true
+## Off by default since game 0.35. ON = the plugin writes its own chat and join lines (faction colours; rank tags when the rank ladder is on). OFF = chat stays completely native - no rewriting at all.
+CustomChat = false
 
 ## Replaces a whole message with a canned line if it contains a racist slur; ordinary swearing is left alone.
 ProfanityFilter = true
 
-## Sets each player's server tag to their rank (rank only). Players see it only with server tags turned on in the game's chat settings.
+## Sets each player's server tag to their rank (rank only). The game shows it in chat and on the leaderboard.
 RankServerTag = true
+
+## Shows the rank tag in its colour. Off by default: with the colour code in the tag the game's text to speech does not read that player's lines when the chat filter is on.
+TagColours = false
 
 ## Registers the "nukestats" remote command on the game's remote-command port, so the bot can send plugin commands without plugin_cmd files. Anyone who can reach that port can run plugin commands, and in the standard setup the relay port is reachable from the internet. Turn this off if you don't want that: the bot then uses plugin_cmd files. Needs a restart.
 RemoteCommand = true
@@ -106,6 +155,11 @@ Enabled = true
 CooldownSeconds = 90
 
 
+[Give]
+## Players can give some of their in-game funds to a teammate with /give player amount (in millions), up to what they have.
+Enabled = false
+
+
 [KillFeed]
 ## Hide the game's native "repaired / rearmed / refueled" notification when a player services at a base.
 HideRepairMessages = true
@@ -114,6 +168,14 @@ HideRepairMessages = true
 [Mission]
 ## PvP matches: every player starts at at least this in-game rank (funds/loadout floor). 0 = off; PvE unaffected.
 PvpStartingRank = 3
+
+
+[Moderators]
+## Comma-separated SteamIDs of moderators. They get /modkick player reason (kick until the next match) and /rules. Empty = no moderators.
+SteamIds = 
+
+## The rules /rules posts in chat. Separate lines with \n. A line starting with a number is a rule, the others are indented under it.
+Rules = 
 
 
 [Perf]
@@ -168,6 +230,9 @@ JammingBonus = 15
 ## Score per player credited with a base capture, replacing the game's share.
 Capture = 150
 
+## Only applies when In-game score changes is on. A downed pilot brought home puts one plane of that type back in the stock of the side that brought them home, one per downed aircraft.
+ReturnPlane = false
+
 
 [PvE]
 ## PvE co-op: when the mission timer runs out and humans haven't won, declare them defeated instead of silently rotating.
@@ -201,4 +266,10 @@ Altitude = 2500
 [Teamkill]
 ## Auto-punishes friendly fire: 1st = eject+warning, 2nd = kick+rank reset, 3rd = persistent ban.
 Enforce = true
+
+## A friendly kill under this much damage (guns and ramming) first gets a private check your fire warning instead of counting. 0 = off. 1000 is a good value.
+WarnBelow = 0
+
+## How many check your fire warnings a player gets in a match before low damage friendly kills count.
+WarnPerMatch = 2
 

@@ -22,7 +22,7 @@ namespace NukeStats
 
         private static readonly FieldInfo SortedAirbases = AccessTools.Field(typeof(FactionHQ), "airbasesSorted");
         private static readonly MethodInfo NativeSpawn = AccessTools.Method(typeof(Airbase), "TrySpawnAircraft",
-            new[] { typeof(Player), typeof(AircraftDefinition), typeof(LiveryKey), typeof(Loadout), typeof(float) });
+            new[] { typeof(Player), typeof(AircraftDefinition), typeof(LiveryKey), typeof(Loadout), typeof(Dictionary<VehicleDefinition, FactionHQ.RuntimeSupply>), typeof(float) });
         private static readonly MethodInfo WrapperSpawn = AccessTools.Method(typeof(AiAirportRotation), nameof(TrySpawn));
         private static ConditionalWeakTable<FactionHQ, FactionState> states = new ConditionalWeakTable<FactionHQ, FactionState>();
         private static object missionRunner;
@@ -87,12 +87,21 @@ namespace NukeStats
         }
 
         internal static Airbase.TrySpawnResult TrySpawn(Airbase originalAirbase, Player player,
-            AircraftDefinition definition, LiveryKey livery, Loadout loadout, float fuelLevel, FactionHQ hq)
+            AircraftDefinition definition, LiveryKey livery, Loadout loadout, Dictionary<VehicleDefinition, FactionHQ.RuntimeSupply> cargoSupply, float fuelLevel, FactionHQ hq)
+        {
+            if (AiLaunch.Veto(hq, player, definition)) return default;   // jets first on the AI side (AiLaunch.cs)
+            Airbase.TrySpawnResult result = TrySpawnRotated(originalAirbase, player, definition, livery, loadout, cargoSupply, fuelLevel, hq);
+            AiLaunch.Launched(hq, player, definition, result.Allowed);
+            return result;
+        }
+
+        private static Airbase.TrySpawnResult TrySpawnRotated(Airbase originalAirbase, Player player,
+            AircraftDefinition definition, LiveryKey livery, Loadout loadout, Dictionary<VehicleDefinition, FactionHQ.RuntimeSupply> cargoSupply, float fuelLevel, FactionHQ hq)
         {
             NukeStatsPlugin.Trace("AiAirportRotation.TrySpawn");
             if (!PatchActive || Enabled == null || !Enabled.Value || SelfTest.StockStep || player != null || hq == null ||
                 !states.TryGetValue(hq, out FactionState state) || state.PlanningFailed)
-                return originalAirbase.TrySpawnAircraft(player, definition, livery, loadout, fuelLevel);
+                return originalAirbase.TrySpawnAircraft(player, definition, livery, loadout, cargoSupply, fuelLevel);
 
             if (state.AttemptedAircraft.Contains(definition)) return default;
 
@@ -125,7 +134,7 @@ namespace NukeStats
                 // No spawn has been attempted yet, so this call can safely stay native.
                 state.PlanningFailed = true;
                 WarnPlanning(ex);
-                return originalAirbase.TrySpawnAircraft(player, definition, livery, loadout, fuelLevel);
+                return originalAirbase.TrySpawnAircraft(player, definition, livery, loadout, cargoSupply, fuelLevel);
             }
 
             foreach (Airbase airbase in ordered)
@@ -135,7 +144,7 @@ namespace NukeStats
 
                 // Do not catch this call and retry. A native/plugin exception can occur
                 // after an aircraft has spawned or a carrier launch has been queued.
-                Airbase.TrySpawnResult result = airbase.TrySpawnAircraft(player, definition, livery, loadout, fuelLevel);
+                Airbase.TrySpawnResult result = airbase.TrySpawnAircraft(player, definition, livery, loadout, cargoSupply, fuelLevel);
                 if (!result.Allowed) continue;
 
                 // Allowed includes delayed carrier launches: acceptance consumes supply
@@ -199,7 +208,7 @@ namespace NukeStats
             for (int i = 0; i < code.Count; i++)
             {
                 if (i != index) { output.Add(code[i]); continue; }
-                // The original receiver and five args are already on the stack. Append
+                // The original receiver and six args are already on the stack. Append
                 // this HQ, then call our static wrapper. Move incoming labels onto the
                 // extra load; no original instruction or shared airport list is mutated.
                 // Copy through Harmony to preserve labels without exposing its legacy

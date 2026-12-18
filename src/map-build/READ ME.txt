@@ -13,6 +13,8 @@ It writes the outputs to the ROOT folder where the bot + web command centre read
     ignus_map.png           (terrain image)
 Then relaunch webcc.bat and hard-refresh the browser (Ctrl+F5) to see the change.
 
+Inverno is not built by these tools: its entry in map_atlas.py and inverno_map.png were made from the game files, and re-running build_map_atlas.py drops the entry.
+
 FILES
   build_map_atlas.py  - main generator: label-calibration + terrain PNG + bases + atlas
   label_calibrate.py  - reads the printed grid labels -> exact pixel<->world transform (imported)

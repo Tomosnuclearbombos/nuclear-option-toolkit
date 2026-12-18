@@ -7,7 +7,7 @@ download already has all of this.
 
 What's in it:
 * map_models\ : the unit icons the live map draws, taken from the game's own models.
-* heartland_map.png and ignus_map.png : the sharper map images.
+* heartland_map.png, ignus_map.png and inverno_map.png : the sharper map images.
 * acmi_live.py : the NOBlackBox live map module.
 
 To install it, update to 1.9.0 first, then unzip this into the toolkit folder (the one with

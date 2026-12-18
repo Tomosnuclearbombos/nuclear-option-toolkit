@@ -2049,7 +2049,9 @@ def api_state():
     # Heartland (wiki + owner-confirmed 2026-07-02). Ignus keywords are checked FIRST so
     # "Terminal Control ..." never falls through to a heartland keyword. Unknown missions stay
     # None (no map is better than the wrong map).
-    if any(k in m for k in ("ignus", "terminal", "carrier duel")):
+    if any(k in m for k in ("inverno", "cold front", "permafrost", "supremacy")):      # game 0.35
+        st["map_key"] = "inverno" if "inverno" in _ATLAS else None     # no map is better than the wrong one
+    elif any(k in m for k in ("ignus", "terminal", "carrier duel")):
         st["map_key"] = "ignus"
     elif any(k in m for k in ("heartland", "escalation", "altercation", "confrontation",
                               "domination", "breakout", "reprisal")):

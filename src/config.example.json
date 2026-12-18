@@ -20,8 +20,11 @@
   "discord": {
     "invite": ""
   },
+  "report": {
+    "discord_webhook": ""
+  },
   "features": {
-    "Chat.CustomChat": true,
+    "Chat.CustomChat": false,
     "Chat.ProfanityFilter": true,
     "Balance.Enforce": true,
     "Balance.AutoMove": true,

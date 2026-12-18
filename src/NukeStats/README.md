@@ -49,7 +49,7 @@ Because chat is rerouted as a *server message* to control format+colour:
      `Assembly-CSharp.dll`, `Assembly-CSharp-firstpass.dll`, `UniTask.dll`, `UnityEngine.dll`,
      `UnityEngine.CoreModule.dll`, `UnityEngine.AnimationModule.dll`, `UnityEngine.ParticleSystemModule.dll`,
      `Unity.TextMeshPro.dll`, `Mirage.dll`, `Mirage.SocketLayer.dll` (all from the game's own
-     `NuclearOptionServer_Data/Managed/`, game 0.34.6)
+     `NuclearOptionServer_Data/Managed/`, game 0.35)
    - From the BepInEx pack's `BepInEx/core/`: `BepInEx.dll`, `0Harmony.dll`
 3. `dotnet build -c Release` → produces `bin/Release/NukeStats.dll`.
 

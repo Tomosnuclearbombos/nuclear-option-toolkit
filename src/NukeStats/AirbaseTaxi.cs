@@ -191,7 +191,7 @@ namespace NukeStats
                     {
                         if (item == null || item == aircraft) continue;
                         if (!FastMath.InRange(item.transform.position, mine, 300f)) continue;
-                        obstacles.Add(new Obstacle(item.transform, item.maxRadius, item.obstacleTop));
+                        obstacles.Add(new Obstacle(item.transform, item.maxRadius, item.obstacleTop, 0));
                     }
                     return false;
                 }

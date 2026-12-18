@@ -28,7 +28,7 @@ namespace NukeStats
 {
     internal static class ChatApi
     {
-        internal static ConfigEntry<bool> SlashCommands, RankServerTag, RemoteCommand;
+        internal static ConfigEntry<bool> SlashCommands, RankServerTag, TagColours, RemoteCommand;
 
         sealed class Cmd
         {
@@ -69,6 +69,9 @@ namespace NukeStats
                       Args = new[] { new ChatCommandArgument("option", ChatArgumentType.Int, false) } },
             new Cmd { Name = "why", Description = "Where your recent points came from" },
             new Cmd { Name = "balance", Description = "How team balancing works", BotOnly = true },
+            new Cmd { Name = "report", Description = "Report cheating, behaviour or a server issue to the admins, only they see it", BotOnly = true,
+                      // both required: the game refuses a required argument after an optional one
+                      Args = new[] { ChatCommandArgument.FromChoices("type", new[] { "Cheating", "Behaviour", "ServerIssue" }, false), Text("message", false) } },
             // admins only (the plugin checks [Admin] SteamIds again itself)
             new Cmd { Name = "move", Description = "Admin: move a player to a team", Level = PermissionLevel.Admin,
                       Args = new[] { PlayerArg("player", false), Text("team", false) } },
@@ -81,6 +84,10 @@ namespace NukeStats
                       Args = new[] { PlayerArg("player", false), Text("amount", false) } },
             new Cmd { Name = "forceteamswap", Description = "Admin: move a player to the other team now", Level = PermissionLevel.Admin,
                       Args = new[] { PlayerArg("player", false) } },
+            // moderators ([Moderators] SteamIds) and admins
+            new Cmd { Name = "modkick", Description = "Moderator: kick a player until the next match", Level = PermissionLevel.Moderator,
+                      Args = new[] { PlayerArg("player", false), Text("reason", true) } },
+            new Cmd { Name = "rules", Description = "Moderator: post the server rules in chat", Level = PermissionLevel.Moderator },
         };
 
         // From Awake: binds the [Chat] switches, then registers what they turn on. SlashCommands and RemoteCommand are
@@ -93,8 +100,11 @@ namespace NukeStats
                 + "for [Admin] SteamIds, who also get the game's Admin permission level when they join. Needs a restart.");
             RankServerTag = config.Bind("Chat", "RankServerTag", true,
                 "Set each player's server tag to their rank shorthand, in its rank colour (from the bot's rank ladder; no "
-                + "ladder = no tag). Players see it when they turn server tags on in the game's chat settings. OFF = the "
+                + "ladder = no tag). Players see it in chat and on the leaderboard. OFF = the "
                 + "plugin leaves server tags alone (tags it already set stay until the player rejoins). Live.");
+            TagColours = config.Bind("Chat", "TagColours", false,
+                "Show the server tag in its rank colour. Off by default since game 0.35: the game's text to speech is given the tag "
+                + "with its colour code, which stops it reading that line when the player's chat filter is on. Live.");
             RemoteCommand = config.Bind("Chat", "RemoteCommand", true,
                 "Register the \"nukestats\" command on the game's remote command port: \"nukestats <verb> <args>\" runs the "
                 + "same line as a plugin_cmd file (setcfg, ban, kick, ...), so the bot can send plugin commands without "
@@ -148,15 +158,17 @@ namespace NukeStats
         }
 
         // Rank tags. Each player's server tag is their rank shorthand in its rank colour, from the bot's plugin_ranks.txt.
-        // The game draws "[tag] Name" in chat and on the leaderboard (or everywhere) for players who turn server tags on
-        // in their chat settings; it is off by default. Set only when it changes, so the game sends it once per change.
+        // The game draws "[tag] Name" in chat and on the leaderboard, for everyone since 0.35 (its on/off setting is gone).
+        // Set only when it changes, so the game sends it once per change.
         static float _nextTags;
         static bool _tagErrLogged;
         internal static void SyncTags(float now)
         {
-            if (RankServerTag == null || !RankServerTag.Value) return;
             if (now < _nextTags) return;
             _nextTags = now + 5f;
+            SyncGive();
+            SyncModerators();
+            if (RankServerTag == null || !RankServerTag.Value) return;
             try
             {
                 foreach (var p in NukeStatsPlugin.Humans())
@@ -174,6 +186,50 @@ namespace NukeStats
                 _tagErrLogged = true;
                 NukeStatsPlugin.Log?.LogError("[chatapi] tags: " + e);
             }
+        }
+
+        // /give is listed only while [Give] Enabled is on (the game's "/" list follows the setting, live)
+        static bool _giveReg, _giveErrLogged;
+        static void SyncGive()
+        {
+            if (SlashCommands != null && !SlashCommands.Value) return;
+            bool want = NukeStatsPlugin.GiveOn;
+            if (want == _giveReg) return;
+            try
+            {
+                if (want)
+                {
+                    _giveReg = ChatCommands.RegisterServerCommand("give", "Give some of your funds to a teammate, in millions",
+                        req => Run(req, "give", false), new[] { PlayerArg("player", false), Text("amount", false) });
+                    if (_giveReg) NukeStatsPlugin.Log?.LogInfo("[chatapi] /give registered (Give.Enabled on)");
+                    else if (!_giveErrLogged) { _giveErrLogged = true; NukeStatsPlugin.Log?.LogWarning("[chatapi] /give not registered (name taken)"); }
+                }
+                else
+                {
+                    ChatCommands.UnregisterServerCommand("give");
+                    _giveReg = false;
+                    NukeStatsPlugin.Log?.LogInfo("[chatapi] /give removed (Give.Enabled off)");
+                }
+            }
+            catch (Exception e)
+            {
+                if (!_giveErrLogged) { _giveErrLogged = true; NukeStatsPlugin.Log?.LogError("[chatapi] /give: " + e.Message); }
+            }
+        }
+
+        // a moderator taken off the [Moderators] list while on goes back to Player
+        static void SyncModerators()
+        {
+            try
+            {
+                foreach (var p in NukeStatsPlugin.Humans())
+                    if (p != null && p.PermissionLevel == PermissionLevel.Moderator && !p.IsHostPlayer && !NukeStatsPlugin.IsModerator(p) && !NukeStatsPlugin.IsAdmin(p))
+                    {
+                        p.SetPermissionLevel(PermissionLevel.Player);
+                        NukeStatsPlugin.Log?.LogInfo($"[chatapi] {NukeStatsPlugin.RawNameOf(p)} is no longer a moderator: game permission Player");
+                    }
+            }
+            catch (Exception e) { NukeStatsPlugin.Log?.LogError("[chatapi] moderators: " + e.Message); }
         }
 
         static CommandResponse Remote(IReadOnlyList<string> args)
@@ -198,6 +254,8 @@ namespace NukeStats
                 // argument can never forge a second console line for the bot.
                 string raw = req.Args != null && req.Args.Count > 0 ? string.Join(" ", req.Args) : (req.RawArgs ?? "");
                 raw = NukeStatsPlugin.StripControlChars(raw ?? "").Trim();
+                int cap = verb == "report" ? 256 : 128;   // the game caps command arguments at 256
+                if (raw.Length > cap) raw = raw.Substring(0, cap);
                 string text = "!" + verb + (raw.Length > 0 ? " " + raw : "");
                 var inst = NukeStatsPlugin.Instance;
                 ChatManager cm = null; try { cm = NetworkSceneSingleton<ChatManager>.i; } catch { }
@@ -225,9 +283,17 @@ namespace NukeStats
             try
             {
                 Player p = h.GetInternalPlayer();
-                if (p == null || !NukeStatsPlugin.IsAdmin(p)) return;
-                if (h.SetPermissionLevel(PermissionLevel.Admin))
-                    NukeStatsPlugin.Log?.LogInfo($"[chatapi] {NukeStatsPlugin.RawNameOf(p)} is an admin: game permission Admin");
+                if (p == null) return;
+                if (NukeStatsPlugin.IsAdmin(p))
+                {
+                    if (h.SetPermissionLevel(PermissionLevel.Admin))
+                        NukeStatsPlugin.Log?.LogInfo($"[chatapi] {NukeStatsPlugin.RawNameOf(p)} is an admin: game permission Admin");
+                }
+                else if (NukeStatsPlugin.IsModerator(p))
+                {
+                    if (h.SetPermissionLevel(PermissionLevel.Moderator))
+                        NukeStatsPlugin.Log?.LogInfo($"[chatapi] {NukeStatsPlugin.RawNameOf(p)} is a moderator: game permission Moderator");
+                }
             }
             catch (Exception e) { NukeStatsPlugin.Log?.LogError("[chatapi] OnJoined: " + e.Message); }
         }

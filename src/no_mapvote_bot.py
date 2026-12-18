@@ -119,6 +119,7 @@ PVP_MISSIONS = [
     "Altercation",
     "Confrontation",
     "Domination",
+    "Cold Front", "Permafrost", "Supremacy",   # game 0.35: stock PvP on Inverno
     "Carrier Duel",              # stock naval mode; Key CONFIRMED live 2026-07-02 (console: set-next-mission [BuiltIn,Carrier Duel] -> loaded)
 ]
 
@@ -180,6 +181,9 @@ PVP_OPTIONS = [
     ("BuiltIn", "Confrontation",    "Confrontation"),
     ("BuiltIn", "Domination",       "Domination"),
     ("BuiltIn", "Carrier Duel",     "Carrier Duel"),
+    ("BuiltIn", "Cold Front",       "Cold Front - Inverno"),   # game 0.35
+    ("BuiltIn", "Permafrost",       "Permafrost - Inverno"),
+    ("BuiltIn", "Supremacy",        "Supremacy - Inverno"),
 ]
 
 # PvP FAMILIES. A family is a base mode plus its time-of-day variants ("Escalation - Dawn",
@@ -533,7 +537,8 @@ _life_dedup           = {}   # victim sid -> ts of the last COUNTED life frame: 
 AIRFRAME_NAMES = frozenset(n.casefold() for n in (
     "CI-22 Cricket", "T/A-30 Compass", "VT-7 Vagrant", "UH-90 Ibis", "SAH-46 Chicane",
     "A-19 Brawler", "FS-12 Revoker", "FS-20 Vortex", "VL-49 Tarantula", "KR-67 Ifrit",
-    "EW-25 Medusa", "SFB-81 Darkreach", "Alkyon AB-4", "??? (UFO)",
+    "EW-25 Medusa", "SFB-81 Darkreach", "Alkyon AB-4", "C-75 Mercator", "Q-4D Hammerhead", "??? (UFO)",
+    "Mercator", "Hammerhead",
     # The short CODES as well, from the Web CC catalogue's `ins` column. Deriving them from the labels
     # does not work for these two: the prefix rule takes the FIRST word, which is "Alkyon" (not AB-4)
     # and "???" (not UFO) - so the Alkyon, the very aircraft this whole change is named after, was
@@ -958,7 +963,7 @@ def mirror_console_batch(lines):
         return
     try:
         with open(CONSOLE_MIRROR_FILE, "a", encoding="utf-8") as f:
-            f.write("".join(l.rstrip("\r\n") + "\n" for l in lines))
+            f.write("".join(_report_mask(l.rstrip("\r\n")) + "\n" for l in lines))
     except OSError:
         pass
 
@@ -1685,7 +1690,7 @@ def chat_tail_tick():
             if not m:
                 continue
             sid, msg = m.group("sid"), m.group("msg").strip()
-            if not msg or chat_seen_recently(sid, msg):
+            if not msg or msg.lower().startswith("!report") or chat_seen_recently(sid, msg):
                 continue
             nm = display_name(sid, m.group("name"))
             if LOG_CONVERSATION:
@@ -2106,6 +2111,11 @@ def set_votemap_cfg(key, value):
         if nm and mission_audit_state().get("loaded") and nm not in _votable_names():
             return False
         cfg[key] = nm
+    elif key == "family_minutes":
+        # The whole {name prefix: minutes} map at once, kept by the loader's own rule (10 to 600 minutes, a bad number is 180).
+        if not isinstance(value, dict):
+            return False
+        cfg[key] = {str(k).strip(): _vm_int(v, 180, 10, 600) for k, v in value.items() if str(k).strip()}
     elif key in _VOTEMAP_BOOL_KEYS:
         cfg[key] = value if isinstance(value, bool) else str(value).lower() in ("1", "true", "on", "yes")
     else:
@@ -3832,6 +3842,7 @@ _HELP_REGISTRY = [
     ("prestige",    "stats", "#55FF55", "<color=#55FF55>!prestige</color> - reset cycle & earn a star",        True, "bot"),
     ("ranks",       "stats", "#55FF55", "<color=#55FF55>!ranks</color> - the full rank ladder",                True, "bot"),
     ("stats",       "stats", "#55FF55", "<color=#55FF55>!stats</color> - all your stats in one place",         True, "bot"),
+    ("give",        "teams", "#36FFD0", "<color=#36FFD0>/give player amount</color> - give a teammate money", True, "give"),
     ("spec",        "teams", "#36FFD0", "<color=#36FFD0>!spec</color> - spectate",                             True, "plugin"),
     ("swapteam",    "teams", "#36FFD0", "<color=#36FFD0>!swapteam</color> - switch to the smaller team",       True, "plugin"),
     ("votemap",     "match", "#FFC857", "<color=#FFC857>!votemap</color> - vote a new map",                    True, "votemap"),
@@ -3839,6 +3850,7 @@ _HELP_REGISTRY = [
     ("notk",        "info",  "#cfd8e3", "<color=#cfd8e3>!notk</color> - no team-killing",                      True, "bot"),
     ("discord",     "info",  "#cfd8e3", "<color=#cfd8e3>!discord</color> - our Discord invite",                True, "bot"),
     ("link",        "info",  "#cfd8e3", "<color=#cfd8e3>!link</color> - link your Discord account",            True, "bot"),
+    ("report",      "info",  "#cfd8e3", "<color=#cfd8e3>/report</color> - tell the admins about a problem (private)", True, "bot"),
     ("help",        "info",  "#cfd8e3", "<color=#cfd8e3>!help</color> - this list",                            True, "always_on"),
 ]
 _HELP_GROUP_ORDER   = ("stats", "teams", "match", "info")
@@ -3987,7 +3999,75 @@ def _help_gate_open(entry, hcfg, vm_enabled=None):
         return True
     if kind == "votemap":                                # authoritative: track the votemap kill-switch
         return bool(_votemap_cfg()["enabled"] if vm_enabled is None else vm_enabled)
+    if kind == "give" and str(PLUGIN_CFG.get("Give.Enabled", "")).strip().lower() != "true":
+        return False                                     # listed only while the plugin's /give is on
     return bool(hcfg["gates"].get(cmd_id, True))         # bot-enforced + plugin display-only toggles
+
+
+# /report <type> <message> (or typed !report): a private report from a player to the server's admins. It is saved to
+# player_reports.jsonl, listed on the web panel's Moderation tab, and sent to a Discord webhook if one is set.
+REPORT_TYPES = {"cheating": "Cheating", "behaviour": "Behaviour", "behavior": "Behaviour",
+                "serverissue": "Server issue", "server": "Server issue"}
+REPORT_LOG = os.path.join(_BASE_DIR, "player_reports.jsonl")
+# Optional: a Discord webhook URL (config.json or secrets.json "report": {"discord_webhook": "..."}, or
+# NO_REPORT_WEBHOOK). Empty (the default) = reports stay on this server.
+REPORT_WEBHOOK = str(_cfg("report.discord_webhook", "NO_REPORT_WEBHOOK", "") or "").strip()
+REPORT_MAX_CHARS = 256                  # the game caps command arguments at 256
+REPORT_GAP_S, REPORT_PER_HOUR = 120, 5  # one report per player every 2 minutes, 5 an hour
+_REPORT_TIMES = {}                      # sid -> [monotonic times of accepted reports]
+_REPORT_MASK_RE = re.compile(r"(!report)(\s+\S+)?(\s+.*)?$", re.I)
+
+
+def _report_mask(line):
+    """The console mirror keeps that a report was typed, not what it says."""
+    if "!report" not in line.lower():
+        return line
+    return _REPORT_MASK_RE.sub(lambda m: m.group(1) + (m.group(2) or "") + (" [hidden]" if m.group(3) else ""), line)
+
+
+def _report_webhook(text):
+    try:
+        req = urllib.request.Request(
+            REPORT_WEBHOOK, data=json.dumps({"content": text[:1900], "allowed_mentions": {"parse": []}}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "User-Agent": "nuclear-option-toolkit"}, method="POST")
+        urllib.request.urlopen(req, timeout=10).close()
+    except Exception as e:                              # noqa: BLE001 - the report is already saved
+        print(f"[report] Discord webhook failed: {type(e).__name__}")   # never print the URL
+
+
+def handle_report(rc, sid, rest):
+    sid = str(sid or "")
+    words = (rest or "").split(None, 1)
+    rtype = REPORT_TYPES.get(words[0].lower()) if words else None
+    msg = re.sub(r"[\x00-\x1f]+", " ", words[1] if len(words) > 1 else "").strip()[:REPORT_MAX_CHARS]
+    if not rtype or not msg:
+        whisper(rc, sid, "<color=#FFC857>Use /report Cheating, Behaviour or ServerIssue, then write what happened.</color>")
+        return
+    now = time.monotonic()
+    times = [t for t in _REPORT_TIMES.get(sid, []) if now - t < 3600]
+    if times and now - times[-1] < REPORT_GAP_S:
+        whisper(rc, sid, f"<color=#FFC857>You can send another report in {int(REPORT_GAP_S - (now - times[-1])) + 1} s.</color>")
+        return
+    if len(times) >= REPORT_PER_HOUR:
+        whisper(rc, sid, "<color=#FFC857>That's the most reports for this hour. Try again later.</color>")
+        return
+    times.append(now)
+    _REPORT_TIMES[sid] = times
+    name = display_name(sid, None)
+    r = {"ts": int(time.time()), "mission": str(CURRENT_MISSION or ""), "name": name, "sid": sid,
+         "type": rtype, "message": msg}
+    try:
+        with open(REPORT_LOG, "a", encoding="utf-8") as f:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    except OSError as e:
+        print(f"[report] could not save a report: {e}")
+    note_moderation_action(sid, name, "report", f"{rtype}: {msg}", method="player", source="player")
+    activity(f"{name} sent a report ({rtype}), see the Moderation tab", "!")
+    if REPORT_WEBHOOK:
+        safe = re.sub(r"([\\*_`~|>\[\]])", r"\\\1", msg).replace("@", "@\u200b")
+        threading.Thread(target=_report_webhook, daemon=True, args=(
+            f"**Report: {rtype}**\nFrom: {name.replace('@', '')} (`{sid}`)\nMission: {r['mission']}\nMessage: {safe}",)).start()
+    whisper(rc, sid, "<color=#36FFD0>Report sent.</color> <color=#9FB0C4>Only the admins see it.</color>")
 
 
 def help_state():
@@ -6432,6 +6512,33 @@ def handle_stats_line(rc, obj):
         nm = display_name(sid, obj.get("n"))
         activity(f"JOIN REFUSED: {nm} blocked by an active game timeout, ~{_sanei(obj.get('secs'))}s left "
                  f"(client shows 'Local client stopped')", "!")
+        return
+    if t == "modkick":
+        # a moderator kicked someone with /modkick. The game keeps them on the session kick list; modkick_release below
+        # lifts it when the mission changes.
+        rid = str(obj.get("id") or "")
+        nm = display_name(rid, obj.get("n"))
+        byn = display_name(str(obj.get("by") or ""), obj.get("byn"))
+        why = re.sub(r"[\x00-\x1f|]+", " ", str(obj.get("reason") or "")).strip()[:100]
+        note_moderation_action(rid, nm, "kick", f"kicked by moderator {byn} until the next match" + (f": {why}" if why else ""),
+                               method="moderator", source="moderator")
+        activity(f"MODERATOR KICK: {byn} kicked {nm} until the next match" + (f" ({why})" if why else ""), "!")
+        return
+    if t == "modkick_release":
+        for rid in str(obj.get("ids") or "").split(","):
+            rid = rid.strip()
+            if not re.fullmatch(r"\d{6,20}", rid):
+                continue
+
+            def _last(src, rid=rid):
+                return max((_sanef(r.get("ts")) for r in _reports if str(r.get("id") or "") == rid
+                            and r.get("source") == src and r.get("action") in ("kick", "ban")), default=0.0)
+            # an admin kick or ban after the moderator's keeps its block: admin kicks last until lifted
+            if _last("admin") > _last("moderator"):
+                activity(f"Moderator kick NOT lifted for {display_name(rid, None)}: an admin kicked them after", "BOT")
+                continue
+            _queue_session_unkick(rid, display_name(rid, None))
+            activity(f"Moderator kick lifted for {display_name(rid, None)} (new match)", "BOT")
         return
     if t == "tk":
         # teamkill enforcement escalation (warn = eject / kick / ban) -> moderation log + the webcc Moderation tab.
@@ -8885,6 +8992,11 @@ def main():
                 steamid = parsed["steamid"]
                 text = parsed["message"].strip()
                 low = text.lower()
+
+                # a private report: handled before the conversation log, so its words are not echoed there
+                if low == "!report" or low.startswith("!report "):
+                    handle_report(rc, steamid, text[7:].strip())
+                    continue
 
                 # show what each player typed (messages, commands, votes); flag the admin
                 if LOG_CONVERSATION and text:

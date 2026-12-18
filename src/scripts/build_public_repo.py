@@ -54,7 +54,7 @@ ROOT_FILES = [
     "acmi_live.py",                      # 1.9.0: NOBlackBox live-map follower (optional; cc_web imports it)
     "webcc.html", "settings_catalogue.json",
     # map assets (rendered PNGs the web map needs)
-    "heartland_map.png", "ignus_map.png",
+    "heartland_map.png", "ignus_map.png", "inverno_map.png",
     # launchers / helper bats (no secrets — verified)
     "webcc.bat", "commandcentre.bat", "deploy.bat", "endmission.bat",
     "say.bat", "status.bat", "run_keepalive.bat",

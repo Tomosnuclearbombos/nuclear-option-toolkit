@@ -50,7 +50,7 @@ namespace NukeStats
     public class NukeStatsPlugin : BaseUnityPlugin
     {
         public const string Guid = "anz.nukestats";
-        public const string Version = "2.1.0";
+        public const string Version = "3.0.0";
         internal static ManualLogSource Log;
         internal static NukeStatsPlugin Instance;
 
@@ -211,6 +211,8 @@ namespace NukeStats
             AiAirportRotation.Initialize(Config);
             try { ChatApi.Initialize(Config); } catch (Exception e) { Log?.LogError("[chatapi] register: " + e); }   // 2.1.0: the game's native "/" commands + "nukestats" remote command (ChatApi.cs)
             AirbaseTaxi.Initialize(Config);     // 1.9.6 test 4: AI taxi/takeoff fixes (parts of Appulcake's AI Plane Unstuck)
+            try { AiBuy.Initialize(Config); } catch (Exception e) { Log?.LogError("[aibuy] init: " + e); }         // the AI side buys planes ([AiBuy] Enabled, off by default)
+            try { AiLaunch.Initialize(Config); } catch (Exception e) { Log?.LogError("[ailaunch] init: " + e); }   // jets first while AiBuy is on
             MissileBurnoutFix.Initialize(Config);   // 2026-10-15: the game's NL-98 burnout bug (missile never explodes)
             NukeBlastFix.Initialize(Config);   // 1.9.12: the game's 4096-object blast list (big nukes left random units undamaged)
             try { MemHygiene.Initialize(Config); } catch (Exception e) { Log?.LogError("[mem] init: " + e); }   // 2026-10-15: let go of what ended missions leave behind (MemHygiene.cs); guarded so it can never stop the rest of Awake
@@ -355,14 +357,22 @@ namespace NukeStats
                 "Drop point x,z for a player swapped to PALA (Primeva) on Ignus - far west, over the Primeva side.");
             SkyDropIgnusBdf = Config.Bind("Admin", "SkyDropIgnusBdf", "75000,0",
                 "Drop point x,z for a player swapped to BDF (Boscali) on Ignus - far east, over the Boscali side.");
+            GiveEnabled = Config.Bind("Give", "Enabled", false,
+                "Players can give some of their in-game funds to a teammate with /give <player> <amount> (in millions). Off by default. Live.");
+            ModeratorSteamIds = Config.Bind("Moderators", "SteamIds", "",
+                "Moderators (SteamID64, comma separated): the game's Moderator level on join, /modkick <player> [reason] (kick until the "
+                + "next match, lifted by the bot) and /rules. Empty = none.");
+            ModeratorRules = Config.Bind("Moderators", "Rules", "",
+                "/rules: the server rules moderators and admins post in chat. Lines joined by \\n; a line starting with a number is "
+                + "a rule, the others are indented under it. Empty = no rules.");
             AdminSteamIds   = Config.Bind("Admin", "SteamIds", "",
                 "Comma-separated SteamIDs allowed to use the IN-GAME admin commands (/move, /spec <player>, /balancenow, "
                 + "/setrank, /setfunds, /addfunds, /forceteamswap; the \"!\" forms work too). Listed admins also get the game's "
                 + "Admin permission level when they join (the game's /adminkick, and the admin \"/\" commands in its list); "
                 + "a SteamID added mid-session gets it at that player's next join. "
                 + "The public /autobalance explainer works for everyone; command-centre moves don't need this.");
-            CustomChat      = Config.Bind("Chat", "CustomChat", true,
-                "Custom chat. ON = the plugin composes chat itself: player chat is REROUTED as a "
+            CustomChat      = Config.Bind("Chat", "CustomChat", false,
+                "Custom chat (off by default since game 0.35, where the game shows each player's server tag in chat). ON = the plugin composes chat itself: player chat is REROUTED as a "
                 + "'[ACM] Brick: msg' server message with names in ABSOLUTE faction colours "
                 + "(PALA #ffe294 / BDF #d4baff, spectator #CFCFCF, both chat modes; TTS is "
                 + "deliberately NOT run on rerouted chat), join lines are replaced with "
@@ -434,6 +444,13 @@ namespace NukeStats
                 + "one destroyed part: a deliberate gun kill credits ~100-140 while a mere graze credits under 100 - so 100 "
                 + "rejects the grazed-a-teammate-who-later-died-to-terrain wrongful attribution without missing real kills. "
                 + "A friendly kill below the floor is shown in Moderation as a flagged not-counted report, never a punishment.");
+            TeamkillWarnBelow = Config.Bind("Teamkill", "WarnBelow", 0f,
+                "A deliberate friendly kill at or above MinDamage but under this much damage (guns and ramming; missile and bomb "
+                + "kills are well above it) first gets a private 'check your fire' warning instead of counting: WarnPerMatch of "
+                + "them per match, after that they count like any other team kill. At or above this it counts at once. Players on "
+                + "the watch list get no warnings. 0 = off (default); 1000 is a good value.");
+            TeamkillWarnPerMatch = Config.Bind("Teamkill", "WarnPerMatch", 2,
+                "How many 'check your fire' warnings (see WarnBelow) a player gets per match before low-damage friendly kills count.");
             TeamkillCollateralEnforce = Config.Bind("Teamkill", "CollateralEnforce", true,
                 "COLLATERAL CHECK. Judge each friendly kill by what the same player blast/window ALSO killed: only-friendlies "
                 + "= deliberate -> the punish ladder; a few of EACH (enemies >= friendlies) = collateral -> NOT punished, "
@@ -771,6 +788,8 @@ namespace NukeStats
             }
             catch (Exception e) { Log.LogError("[errkick] guard F patch failed (error-kick system runs native): " + e); }
 
+            PatchSafety.DropMisfits();   // 0.35: every hook is in, the game has called none yet: take off any whose arguments no longer fit
+
             Log.LogInfo($"NukeStats {Version} loaded (+ team balance: autobalance fires ONLY on a LEAVE, then WARNS and waits before moving; protection tiers = new joiners (<{(BalanceNewJoinerSeconds!=null?BalanceNewJoinerSeconds.Value:900)}s, strongest) > then the best rank-evening pick; join-the-fuller-side = INSTANT spectate, no warning; + PvP !forfeit team-surrender vote (cd {ForfeitCooldownSeconds.Value}s); + PvP start-rank floor={PvpStartingRank.Value}; + admin !setrank/!setfunds/!addfunds; + live-map entity feed: AI aircraft + ships, heli/plane; LIFE EVENTS: a life ends ONLY on death/air-eject, survives disconnect + match-end (no match-end eject), balance/admin moves are life-NEUTRAL; strategic-strike announce removed; PvP balance: joinable-only team detect [spectate-move]; radar/spotting + jamming score VANILLA [per-player breaker armed]; FLOOD GUARD: A=REMOVED in 1.2.4 (the game already caps move commands at ~5/s per player; ours counted clicks, not wire RPCs, and false-kicked honest players) - move orders are NEVER dropped/warned/kicked by this plugin; B=silent-drop ServerRpc to dead netId [{(FloodDropDeadNet!=null&&FloodDropDeadNet.Value?"on":"off")}] + stale-netId exploit strikes -> stops match-start mass-DC; autobalance: never under MinPlayers={(BalanceMinPlayers!=null?BalanceMinPlayers.Value:6)} + {(BalanceWarnSeconds!=null?BalanceWarnSeconds.Value:300)}s WARNED hold, then MOVES the picked player via the swap mechanic (Cricket spawned high over open ocean (Swap.Altitude)); admin !swapteam/!forceteamswap [team swap + Cricket spawn HIGH over open ocean + eject -> UI reset, life/points-neutral]; + LIVE CONFIG (webcc settings menu via setcfg/dumpcfg -> live ConfigEntry edit + Config.Save)). RankFile={RankFilePath}");
             WebNameProbe();   // 1.1.40: prove the name lookup's TLS path on this container
             DumpCfg();   // emit an initial [NOSTATS] cfg snapshot so the webcc settings menu has live values on load
@@ -833,6 +852,7 @@ namespace NukeStats
                 Perf.Lap(12);
                 MaybeCleanupPilots();
                 Points.Tick();                        // 2.1.0: collected pilots returned to a friendly base (1 Hz)
+                AiBuy.Tick();                         // the AI buys planes with its team money ([AiBuy] Enabled)
                 Perf.Lap(13);
                 MaybeBalance();
                 Perf.Lap(14);
@@ -2709,10 +2729,11 @@ namespace NukeStats
                 // THREE lines, grouped, owner's order: Server, Teams, Stats (1.3.15). !help itself is
                 // dropped - they just used it.
                 string[] lines = {
-                    $"<color=#cfd8e3>Server</color>   <color=#FFC857>{ChatApi.P}votemap</color> | <color=#cfd8e3>{ChatApi.P}notk</color> | <color=#cfd8e3>{ChatApi.P}discord</color>",
+                    $"<color=#cfd8e3>Server</color>   <color=#FFC857>{ChatApi.P}votemap</color> | <color=#cfd8e3>{ChatApi.P}notk</color> | <color=#cfd8e3>{ChatApi.P}discord</color> | <color=#cfd8e3>{ChatApi.P}report</color>",
                     $"<color=#36FFD0>Teams</color>    <color=#36FFD0>{ChatApi.P}spec</color> | <color=#36FFD0>{ChatApi.P}swapteam</color> | <color=#FFC857>{ChatApi.P}forfeit</color>",
                     $"<color=#55FF55>Stats</color>    <color=#55FF55>{ChatApi.P}rank</color> | <color=#55FF55>{ChatApi.P}ranks</color> | <color=#55FF55>{ChatApi.P}points</color> | <color=#55FF55>{ChatApi.P}leaderboard</color> | <color=#55FF55>{ChatApi.P}prestige</color>",
                 };
+                if (GiveOn) lines[1] += $" | <color=#36FFD0>{ChatApi.P}give player amount</color>";   // [Give] Enabled only
                 string msg = string.Join("\n", lines);
                 Log?.LogInfo($"[help] -> {Sid(p)} : {lines.Length} lines, {msg.Length} chars, Cm={(Cm != null)}");
                 TellPlayer(p, msg);
@@ -2999,6 +3020,7 @@ namespace NukeStats
                 var tr = ac.transform;
                 if (tr == null) return false;
                 if (tr.position.y < Datum.LocalSeaY + 1f) return true;           // leg 1: at/under the waterline
+                if (WaterManager.IsUnderWater(tr.position)) return true;         // 0.35: lakes and flood water above sea level
                 if (_unitHitFI == null)
                     _unitHitFI = typeof(Unit).GetField("hit", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
                 object hit = _unitHitFI?.GetValue(ac);
@@ -3580,6 +3602,8 @@ namespace NukeStats
                     if (pilot == null) continue;
                     seen.Add(pilot);
                     if (!PilotSeen.TryGetValue(pilot, out var first)) { PilotSeen[pilot] = now; continue; }
+                    // a pilot the mission placed (a rescue objective) stays: the mission gives it a unique name, a pilot who ejected has none
+                    if (!string.IsNullOrEmpty(pilot.UniqueName)) { PilotSeen[pilot] = now; continue; }
                     if (now - first < maxAge) continue;
                     try
                     {
@@ -3971,6 +3995,9 @@ namespace NukeStats
         // (plugin_bans.txt) and are enforced by kicking on sight. Defensive: failures no-op (never
         // a false kick). TK is rare/intentional in this game, so auto-enforcement is safe.
         internal static ConfigEntry<bool> TeamkillEnforce;
+        internal static ConfigEntry<float> TeamkillWarnBelow;   // under this (and >= MinDamage) a friendly kill warns first
+        internal static ConfigEntry<int>   TeamkillWarnPerMatch; // "check your fire" warnings per player per match
+        static readonly Dictionary<string, int> _tkCheckFire = new Dictionary<string, int>(StringComparer.Ordinal); // per match: warnings given per sid
         internal static ConfigEntry<float> TeamkillMinDamage;   // fairness floor: min credited damage for a friendly kill to COUNT (0 = off)
         internal static ConfigEntry<bool> TeamkillCollateralEnforce;
         internal static ConfigEntry<float> TeamkillCollateralWindow;
@@ -4025,7 +4052,7 @@ namespace NukeStats
         }
         internal static void ResetMatchEnded() { _drawEnded = false; }
 
-        internal static void ClearMatchTeamkills() { _tkCount.Clear(); _tkRankZero.Clear(); _tkEventStart.Clear(); _tkReportStart.Clear(); _tkCollatStart.Clear(); _killWin.Clear(); _tkJudge.Clear(); _tkQueue.Clear(); _tkKicks.Clear(); _tkCollateralCount.Clear(); _lastLaunch.Clear(); _lastNuclearLaunch.Clear(); _lastGunHit.Clear(); _lastSubmunition.Clear(); ClearPendingBalance(); }   // per-match reset (bans persist)
+        internal static void ClearMatchTeamkills() { _tkCount.Clear(); _tkCheckFire.Clear(); _tkRankZero.Clear(); _tkEventStart.Clear(); _tkReportStart.Clear(); _tkCollatStart.Clear(); _killWin.Clear(); _tkJudge.Clear(); _tkQueue.Clear(); _tkKicks.Clear(); _tkCollateralCount.Clear(); _lastLaunch.Clear(); _lastNuclearLaunch.Clear(); _lastGunHit.Clear(); _lastSubmunition.Clear(); ClearPendingBalance(); }   // per-match reset (bans persist)
 
         // Emit a teamkill-moderation event to the bot ([NOSTATS] line it tails) -> activity log + the webcc
         // Moderation tab, recording WHAT caused the eject/kick/ban (the teammate killed + the offense count).
@@ -4269,13 +4296,13 @@ namespace NukeStats
         // bot, and teamkill enforcement when the top damager is a friendly player. One damageCredit
         // scan serves all of it. (The native killfeed announces every death in-game; the plugin
         // draws no feed lines of its own.)
-        internal static void CheckTeamkill(Unit dead)
+        internal static void CheckTeamkill(Unit dead, bool flood = false)
         {
             try
             {
                 Trace("CheckTeamkill");
                 if (dead == null) return;
-                bool tkOn = (TeamkillEnforce == null || TeamkillEnforce.Value) && !MatchEnded();   // 1.9.13: nothing after the match ended
+                bool tkOn = !flood && (TeamkillEnforce == null || TeamkillEnforce.Value) && !MatchEnded();   // 0.35: flood water killed it, not whoever damaged it earlier   // 1.9.13: nothing after the match ended
                 Player victim = null; try { if (dead is Aircraft dv) victim = dv.Player; } catch { }
                 if (victim != null && IsAdminEjecting(Sid(victim))) return;
                 bool closedLife = false;   // 1.1.29: this death ended an OPEN life -> a genuine shot-down (not an already-ejected pilot's empty hull)
@@ -4591,6 +4618,26 @@ namespace NukeStats
                 foreach (var ev in batch)
                 {
                     string sid = ev.sid;
+                    // a low-damage friendly kill (>= MinDamage, < WarnBelow) warns first, WarnPerMatch times per match;
+                    // anything at or above WarnBelow, or past the warnings, goes up the ladder below.
+                    float warnBelow = TeamkillWarnBelow != null ? TeamkillWarnBelow.Value : 0f;
+                    int warnMax = TeamkillWarnPerMatch != null ? TeamkillWarnPerMatch.Value : 0;
+                    if (warnBelow > 0f && warnMax > 0 && ev.dmg < warnBelow && !TkWatch.IsListed(sid))
+                    {
+                        _tkCheckFire.TryGetValue(sid, out var cf);
+                        if (cf < warnMax)
+                        {
+                            cf++;
+                            _tkCheckFire[sid] = cf;
+                            var wp = FindPlayerBySid(sid);
+                            if (wp != null)
+                                Instance?.TellPlayer(wp, "<color=#FFD200>CHECK YOUR FIRE!</color> <color=#FFFFFF>You killed a teammate. Warning "
+                                    + cf + " of " + warnMax + (cf < warnMax ? " this match.</color>" : ", the next one ejects you.</color>"));
+                            EmitTkMod(sid, wp, "report", 0, ev, "check your fire warning " + cf + " of " + warnMax);
+                            Log?.LogInfo($"[tk] check-fire {sid} ({cf}/{warnMax}) dmg={ev.dmg:0} -> {ev.victim}");
+                            continue;
+                        }
+                    }
                     int n = (_tkCount.TryGetValue(sid, out var c) ? c : 0) + 1;
                     // 1.9.4 watch list (TkWatch.cs): a listed player's first teamkill of the match skips the eject
                     // warning and goes straight to the kick, so the next one is the ban
@@ -5020,6 +5067,7 @@ namespace NukeStats
                 Log?.LogInfo($"[cmd] recv: {(verb == "tell" ? "tell|…" : line)}");
                 if (verb == "balance") { int n = BalanceOnce(true); Log?.LogInfo($"[cmd] balance -> {n} move(s)"); return; }
                 if (verb == "dumpcfg") { DumpCfg(); return; }                  // webcc settings menu: re-emit current config
+                if (verb == "aibuy") { AiBuy.Status(); return; }               // aibuy|status: each side's pool, stock and AI count
                 // TARGET-LESS, so it must sit ABOVE the sid resolution + `target == null` guard below.
                 // It used to sit under that guard, which made it dead for the only payload any producer
                 // sends (aircraftlist|| - no sid), while the main-thread poll consumed and deleted the
@@ -5378,6 +5426,74 @@ namespace NukeStats
 
         // ---- admin auth for the IN-GAME commands (config; the user named this SteamID) ----
         internal static ConfigEntry<string> AdminSteamIds;
+        internal static ConfigEntry<string> ModeratorSteamIds, ModeratorRules;
+        internal static ConfigEntry<bool> GiveEnabled;
+        internal static bool GiveOn => GiveEnabled != null && GiveEnabled.Value;
+
+        internal static bool IsModerator(Player p)   // [Moderators] SteamIds
+        {
+            try
+            {
+                if (ModeratorSteamIds == null) return false;
+                string id = Sid(p);
+                foreach (var a in ModeratorSteamIds.Value.Split(',', ' ', ';'))
+                    if (a.Trim() == id && id.Length > 0) return true;
+            }
+            catch { }
+            return false;
+        }
+
+        // /modkick: who was kicked this match (sid -> name); the bot lifts their kick when the mission changes
+        static readonly Dictionary<string, string> _modKicked = new Dictionary<string, string>(StringComparer.Ordinal);
+        static float _rulesNext;   // /rules: once every 30 s
+        internal static void ReleaseModKicks()
+        {
+            try
+            {
+                if (_modKicked.Count == 0) return;
+                var ids = string.Join(",", _modKicked.Keys);
+                Out("{\"t\":\"modkick_release\",\"ids\":\"" + ids + "\"}");
+                Log?.LogInfo($"[modkick] new mission: {_modKicked.Count} moderator kick(s) lifted ({ids})");
+                _modKicked.Clear();
+            }
+            catch (Exception e) { Log?.LogError("ReleaseModKicks: " + e); }
+        }
+
+        // /give: the game side of GiveCore.cs
+        sealed class PlayerParty : IGiveParty
+        {
+            readonly Player _p;
+            public PlayerParty(Player p) { _p = p; }
+            public string Name => SafeText(RawNameOf(_p));
+            public string LogName => RawNameOf(_p);
+            public string Sid => NukeStatsPlugin.Sid(_p);
+            public object Team { get { try { return _p.HQ; } catch { return null; } } }
+            public float Balance => _p.Allocation;
+            public void Add(float amount) => _p.AddAllocation(amount);
+            public void Tell(string msg) => Instance?.TellPlayer(_p, msg);
+        }
+
+        internal void HandleGive(Player p, string[] parts)
+        {
+            try
+            {
+                if (p == null) return;
+                string r = GiveCore.Run(new PlayerParty(p), parts, name =>
+                {
+                    if (string.IsNullOrWhiteSpace(name)) { TellPlayer(p, GiveCore.UsageText); return null; }
+                    // a full name typed exactly (any case) is that player, even when it is part of another name; anything
+                    // else is the plugin's own lookup: "[@SteamID]" from the "/" list, else part of one name
+                    string want = name.Trim();
+                    Player exact = null; int nExact = 0;
+                    foreach (var h in Humans()) if (string.Equals(RawNameOf(h), want, StringComparison.OrdinalIgnoreCase)) { exact = h; nExact++; }
+                    var t = nExact == 1 ? exact : Resolve(p, name);
+                    return t != null ? new PlayerParty(t) : null;
+                }, m => Log?.LogInfo(m));
+                if (r == GiveCore.Usage) Log?.LogInfo($"[give] usage shown to {RawNameOf(p)} ({Sid(p)})");
+            }
+            catch (Exception e) { Log?.LogError("HandleGive: " + e); }
+        }
+
         internal static bool IsAdmin(Player p)   // 1.9.1: internal (PingKick exempts admins)
         {
             try
@@ -7499,6 +7615,53 @@ namespace NukeStats
                 // balance). Admin "!swapteam <player>" / !forceteamswap fall through to the admin gate below.
                 if (cmd == "swapteam" && parts.Length == 1) { Cm = cm; HandlePublicSwap(p); return true; }
 
+                if (cmd == "give" && GiveOn) { Cm = cm; HandleGive(p, parts); return true; }
+
+                // /modkick <player> [reason] kicks until the next match. Moderators and admins; never an admin, a moderator or the host.
+                if (cmd == "modkick")
+                {
+                    Cm = cm;
+                    if (!IsModerator(p) && !IsAdmin(p)) { TellPlayer(p, "<color=#FF5555>You're not authorised to use that command.</color>"); return true; }
+                    if (parts.Length < 2) { TellPlayer(p, "<color=#FFC857>usage: /modkick <player> [reason]</color>"); return true; }
+                    var tgt = Resolve(p, parts[1]);
+                    if (tgt == null) return true;                          // Resolve has told them
+                    if (ReferenceEquals(tgt, p)) { TellPlayer(p, "<color=#FFC857>You can't kick yourself.</color>"); return true; }
+                    if (tgt.IsHostPlayer || IsAdmin(tgt) || IsModerator(tgt)) { TellPlayer(p, "<color=#FF5555>You can't kick an admin or a moderator.</color>"); return true; }
+                    string reason = SafeText(parts.Length > 2 ? Join(parts, 2, parts.Length) : "").Replace("\"", "'").Trim();
+                    if (reason.Length > 100) reason = reason.Substring(0, 100);
+                    string tsid = Sid(tgt), tn = RawNameOf(tgt), msid = Sid(p), mn = RawNameOf(p);
+                    try { TellPlayer(tgt, "<color=#FF0000>You have been kicked by a moderator" + (reason.Length > 0 ? ": " + reason : "") + ".</color> <color=#CFCFCF>You can rejoin next match.</color>"); } catch { }
+                    _tkKicks.Add(new KeyValuePair<string, float>(tsid, Time.time + 1.0f));   // delayed so the message lands; TkTick kicks
+                    _modKicked[tsid] = tn;
+                    BroadcastAll($"<color=#FF8C00>{SafeText(tn)} was kicked by a moderator" + (reason.Length > 0 ? $" ({reason})" : "") + ".</color>");
+                    Out("{\"t\":\"modkick\",\"id\":\"" + tsid + "\",\"n\":\"" + Esc(tn) + "\",\"by\":\"" + msid + "\",\"byn\":\"" + Esc(mn)
+                        + "\",\"reason\":\"" + Esc(reason) + "\"}");
+                    Log?.LogInfo($"[modkick] {mn} ({msid}) kicked {tn} ({tsid}) until the next match: {reason}");
+                    return true;
+                }
+
+                // /rules: moderators and admins post [Moderators] Rules to everyone, one chat line each, once every 30 s at most.
+                if (cmd == "rules")
+                {
+                    Cm = cm;
+                    if (!IsModerator(p) && !IsAdmin(p)) { TellPlayer(p, "<color=#FF5555>You're not authorised to use that command.</color>"); return true; }
+                    if (Time.realtimeSinceStartup < _rulesNext) { TellPlayer(p, $"<color=#FFC857>The rules were just posted. Try again in {(int)(_rulesNext - Time.realtimeSinceStartup) + 1} s.</color>"); return true; }
+                    var lines = (ModeratorRules?.Value ?? "").Replace("\\n", "\n").Split('\n');
+                    int sent = 0;
+                    foreach (var raw in lines)
+                    {
+                        string l = SafeText(raw).Trim();
+                        if (l.Length == 0) continue;
+                        bool rule = char.IsDigit(l[0]);
+                        BroadcastAll(rule ? $"<color=#9AD1FF>{l}</color>" : $"<color=#CFD8E3>    {l}</color>");
+                        sent++;
+                    }
+                    if (sent == 0) { TellPlayer(p, "<color=#FFC857>No rules are set.</color>"); return true; }
+                    _rulesNext = Time.realtimeSinceStartup + 30f;
+                    Log?.LogInfo($"[rules] {RawNameOf(p)} ({Sid(p)}) posted the rules ({sent} lines)");
+                    return true;
+                }
+
                 bool ours = cmd == "move" || cmd == "team" || cmd == "join"
                          || cmd == "spec" || cmd == "spectate" || cmd == "unteam" || cmd == "balance" || cmd == "balancenow"
                          || cmd == "setrank" || cmd == "setfunds" || cmd == "addfunds"
@@ -7616,6 +7779,7 @@ namespace NukeStats
             string col = (rc.color ?? "").Trim();
             bool hex = col.Length == 7 && col[0] == '#';
             for (int i = 1; hex && i < 7; i++) hex = Uri.IsHexDigit(col[i]);
+            if (ChatApi.TagColours != null && !ChatApi.TagColours.Value) return label;
             return hex ? "<color=" + col + ">" + label + "</color>" : label;
         }
 
@@ -8217,15 +8381,22 @@ namespace NukeStats
     }
 
     // Teamkill detection: every unit death runs ReportKilled; CheckTeamkill flags a friendly kill by a player.
-    [HarmonyPatch(typeof(Unit), "ReportKilled")]
+    [HarmonyPatch(typeof(Unit), "ReportKilled", new[] { typeof(KillCause) })]   // 0.35: the no-argument one only calls this
     internal static class TeamkillPatch
     {
         static bool _fired;
-        static void Prefix(Unit __instance)
+        static uint _floodId; static int _floodFrame = -1;
+        static void Prefix(Unit __instance, KillCause cause)
         {
             NukeStatsPlugin.Trace("TeamkillPatch");
             if (!_fired) { _fired = true; NukeStatsPlugin.Log?.LogInfo("[diag] ReportKilled hooked (teamkill enforcement)"); }
-            NukeStatsPlugin.CheckTeamkill(__instance);
+            // 0.35: flood water reports an aircraft killed (Flood), then disables it, which reports it again with no cause:
+            // one death, so the second report is skipped here
+            uint id = __instance.persistentID.Id;
+            bool flood = cause == KillCause.Flood;
+            if (flood) { _floodId = id; _floodFrame = Time.frameCount; }
+            else if (id == _floodId && Time.frameCount == _floodFrame) return;
+            NukeStatsPlugin.CheckTeamkill(__instance, flood);
         }
     }
 
@@ -8588,7 +8759,7 @@ namespace NukeStats
             if (!_fired) { _fired = true; NukeStatsPlugin.Log?.LogInfo("[diag] ServerMissionStartPlayer hooked (rank floor)"); }
             try
             {
-                if (!ReferenceEquals(_lastMission, __0)) { _lastMission = __0; NukeStatsPlugin.AdvanceGame(); NukeStatsPlugin.ClearMatchTeamkills(); NukeStatsPlugin.ResetMatchEnded(); NukeStatsPlugin.ResetReconMeters(); NukeStatsPlugin.ClearForfeitVotes(); NukeStatsPlugin.ResetCatchup(); NukeStatsPlugin.ResetRankFunds(); Points.Reset(); }  // new game -> advance balance move-exemption + reset teamkill + forfeit + catch-up + rank funds + Points (1.1.29: PvP-suppression id set removed)
+                if (!ReferenceEquals(_lastMission, __0)) { _lastMission = __0; NukeStatsPlugin.AdvanceGame(); NukeStatsPlugin.ClearMatchTeamkills(); NukeStatsPlugin.ReleaseModKicks(); NukeStatsPlugin.ResetMatchEnded(); NukeStatsPlugin.ResetReconMeters(); NukeStatsPlugin.ClearForfeitVotes(); NukeStatsPlugin.ResetCatchup(); NukeStatsPlugin.ResetRankFunds(); Points.Reset(); }  // new game -> advance balance move-exemption + reset teamkill + forfeit + catch-up + rank funds + Points (1.1.29: PvP-suppression id set removed)
                 if (__0 == null || __1 == null || __0.missionSettings == null) return;
                 int baseWant = __0.missionSettings.playerStartingRank;
                 // PvP matches (Escalation/Terminal): floor EVERY player to PvpStartingRank, on top of the
@@ -8641,21 +8812,20 @@ namespace NukeStats
     // HandleRpc at the identity lookup before the rate-limit check ever runs -- guard B owns that path
     // and is untouched.
     // 1.1.28 (F2): the hashed UserCode target is resolved by prefix scan at patch time.
-    // UserCode_CmdSetDestination_*(GlobalPosition waypoint, INetworkPlayer sender) => waypoint is Harmony
-    // __0 and sender is __1. __0 is now unused but kept in the signature (Harmony tolerates it) rather
-    // than churning a live patch signature.
+    // The sender is asked for BY NAME: 0.35 put "bool isFormationCommand" in front of it, so the old __1 would have been that
+    // bool, and the first call into it as an INetworkPlayer stops the whole server process.
     [HarmonyPatch]
     internal static class FleetOrderFloodPatch
     {
         static bool _fired;
         static MethodBase TargetMethod() => NukeStatsPlugin.ResolveUserCode(typeof(UnitCommand), "UserCode_CmdSetDestination_");
-        static bool Prefix(UnitCommand __instance, GlobalPosition __0, INetworkPlayer __1)
+        static bool Prefix(UnitCommand __instance, INetworkPlayer sender)
         {
             NukeStatsPlugin.Trace("FleetOrderFloodPatch");
             if (!_fired) { _fired = true; NukeStatsPlugin.Log?.LogInfo("[diag] CmdSetDestination hooked (command policy + order telemetry)"); }
             try
             {
-                if (__1 == null || !__1.TryGetPlayer<Player>(out Player player) || player == null) return true;
+                if (sender == null || !sender.TryGetPlayer<Player>(out Player player) || player == null) return true;
                 if (!NukeStatsPlugin.AllowCommandTarget(__instance, player))                  // gameplay rule: target not allowed
                 { NukeStatsPlugin.NoteOrderAttempt(player); return false; }                   // still counts as an attempt (per-unit rule)
                 // 1.2.4: no rate limit here any more (layer A removed — vanilla caps this at ~5/s per player).
