@@ -2112,10 +2112,21 @@ def set_votemap_cfg(key, value):
             return False
         cfg[key] = nm
     elif key == "family_minutes":
-        # The whole {name prefix: minutes} map at once, kept by the loader's own rule (10 to 600 minutes, a bad number is 180).
+        # {name prefix: minutes} changes ONLY the families it names, so a one-family change from the web panel or the
+        # admin queue keeps the others; a family whose value is null (None) or "" is removed. Minutes keep the
+        # loader's own rule (10 to 600 minutes, a bad number is 180).
         if not isinstance(value, dict):
             return False
-        cfg[key] = {str(k).strip(): _vm_int(v, 180, 10, 600) for k, v in value.items() if str(k).strip()}
+        fm = dict(cfg.get(key) or {})
+        for k, v in value.items():
+            k = str(k).strip()
+            if not k:
+                continue
+            if v is None or (isinstance(v, str) and not v.strip()):
+                fm.pop(k, None)
+            else:
+                fm[k] = _vm_int(v, 180, 10, 600)
+        cfg[key] = fm
     elif key in _VOTEMAP_BOOL_KEYS:
         cfg[key] = value if isinstance(value, bool) else str(value).lower() in ("1", "true", "on", "yes")
     else:
@@ -2187,6 +2198,7 @@ def votemap_cfg_state():
     # FIX 3: surface the two live timing knobs (bot-owned, persisted in .nost-data) + the DERIVED effective
     # delay so the webcc/settings render the real current values (and cc_web reads them back, never a stale
     # catalogue 60). The live server PostMissionDelay is exposed too, purely for a drift display.
+    c["family_minutes_merge"] = True   # set_votemap_cfg merges a partial family_minutes map (cc_web checks)
     c["map_vote_duration"] = int(MAP_VOTE_DURATION)
     c["post_vote_change_delay"] = int(POST_VOTE_MAP_CHANGE_DELAY)
     c["effective_pmd"] = _effective_pmd()
@@ -6895,6 +6907,10 @@ def handle_stats_line(rc, obj):
         # mission-end line, which never comes. So cut the mission clock: the game ends the mission itself a
         # few seconds later and prints that line, and match_finalize -> awards -> map vote all run through
         # the ORDINARY end-of-match path, exactly as after a win. No false Victory is crowned.
+        # The plugin ends a draw with the frames draw + end and no win frame, so the result is set here, or the
+        # match record says "ended early (vote)". Only an open match takes it, so a late frame never opens a record.
+        if CUR_MATCH is not None:
+            match_set_result("Draw")
         try:
             if draw_cut_send(rc):
                 activity("Match ended in a DRAW - cutting the mission over so the next map vote opens", "MATCH")

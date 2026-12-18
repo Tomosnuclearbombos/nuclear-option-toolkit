@@ -50,7 +50,7 @@ namespace NukeStats
     public class NukeStatsPlugin : BaseUnityPlugin
     {
         public const string Guid = "anz.nukestats";
-        public const string Version = "3.0.0";
+        public const string Version = "3.0.1";
         internal static ManualLogSource Log;
         internal static NukeStatsPlugin Instance;
 

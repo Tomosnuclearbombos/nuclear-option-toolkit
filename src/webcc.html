@@ -3074,6 +3074,7 @@ function _votemapHtml(){
     +'<label class="msgfl">Built-in ops '+num('builtin_minutes',c.builtin_minutes==null?180:c.builtin_minutes,10,600)+' min</label>'
     +'<span class="dim">the bot sets this when it queues a map — give built-ins ~180 so a 2h default doesn\'t cut the timeout→vote short</span>'
     +'</div>'
+    +_familyMinutesHtml(c)
     +coopW+pvpW+guaranteed+bootMap+_variantsHtml(c)+_vmAdvHtml(c)+moved
     +'<div class="muted" style="font-size:11px;margin-top:8px">Normal ballot: <b>'+cc+'</b> PvE + <b>'+pp+'</b> PvP = <b>'+tot+'</b> options.'
       +(fOn?' At <b>'+(+c.force_pvp_players||0)+'+</b> players: <b>'+(+c.force_pvp_coop||0)+'</b> PvE + <b>'+(c.include_pvp?(+c.force_pvp_pvp||0):0)+'</b> PvP.':'')
@@ -3093,6 +3094,62 @@ async function openSettingsCat(cat){
 // offered (unless pinned), 2 = twice as likely. Shown normalized as a % within its pool.
 let _vmAdvOpen=false;
 function toggleVmAdv(){ _vmAdvOpen=!_vmAdvOpen; renderMissionPool(); }
+// Match length per mission family (votemap_config family_minutes = {start of a mission name: minutes}).
+// When the bot queues a map, a name that starts with one of these gets its minutes (the longest match wins) over the
+// two lengths above. A change posts only that family and the bot keeps the others; the cross posts null, which removes
+// it. The boxes open once the running bot says its setter merges (family_minutes_merge in its votemap block).
+function _familyMinutesHtml(c){
+  const fm=c.family_minutes||{}, names=Object.keys(fm).sort(), on=(c.family_minutes_merge===true);
+  const votable=(c.votable||[]).map(function(v){return String((v&&v.name)||'');}).filter(Boolean);
+  const rows=names.map(function(p){
+    const hits=votable.filter(function(n){return n.indexOf(p)===0;});
+    const box=on?'<input type="number" min="10" max="600" step="1" value="'+esc(fm[p])+'" data-fmfam="'+esc(p)+'" aria-label="Match length in minutes for '+esc(p)+'" onchange="setFamilyMinutes(this.getAttribute(\'data-fmfam\'),this.value,this)" class="schin" style="width:64px">'
+      :'<b style="color:var(--fg)">'+esc(fm[p])+'</b>';
+    return '<span class="msgfl" style="font-size:12px">'+esc(p)+' '+box+' min'
+      +' <span class="dim" style="font-size:10.5px" title="'+esc(hits.join(', '))+'">'+(hits.length?'('+hits.length+' votable mission'+(hits.length===1?'':'s')+')':'<span style="color:#e2b35a">(no votable mission starts with this)</span>')+'</span>'
+      +(on?' <span style="cursor:pointer;font-weight:700;color:#ff9a9a" title="Remove: back to the lengths above" data-fmfam="'+esc(p)+'" onclick="removeFamilyMinutes(this.getAttribute(\'data-fmfam\'))">✕</span>':'')
+      +'</span>';
+  }).join('');
+  const sug={};
+  votable.forEach(function(n){ sug[n]=1; const f=n.split(' - ')[0].replace(/ Co-op as (BDF|PALA)$/,'').trim(); if(f) sug[f]=1; });
+  (c.pve_families||[]).forEach(function(f){ if(f) sug[f]=1; });
+  names.forEach(function(p){ delete sug[p]; });
+  const add=on?'<span class="msgfl" style="font-size:12px"><input id="vmFamName" list="vmFamList" placeholder="mission name starts with" aria-label="Start of the mission name" class="schin" style="width:190px">'
+      +'<datalist id="vmFamList">'+Object.keys(sug).sort().map(function(s){return '<option value="'+esc(s)+'">';}).join('')+'</datalist>'
+      +' <input id="vmFamMin" type="number" min="10" max="600" step="1" value="180" aria-label="Minutes for the new family" class="schin" style="width:64px"> min'
+      +' <button class="sm" onclick="addFamilyMinutes()">Add</button></span>'
+    :'<span class="dim" style="font-size:11px">Editing opens after the next bot restart.</span>';
+  return '<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:12px;margin-top:7px">'
+    +'<span class="dim">Match length by mission family:</span>'
+    +(rows||'<span class="dim" style="font-size:11px">none, every mission uses the lengths above</span>')
+    +add
+    +'<span class="dim">a mission whose name starts with a family gets its minutes; the longest match wins</span>'
+    +'</div>';
+}
+function setFamilyMinutes(family,value,el){
+  family=String(family||'').trim(); if(!family) return;
+  const n=Number(value), cur=(votemapCfg&&votemapCfg.family_minutes)||{};
+  if(!Number.isInteger(n)||n<10||n>600){
+    showToast('Enter a whole number of minutes from 10 to 600.');
+    if(el&&cur[family]!=null) el.value=cur[family];
+    return;
+  }
+  const one={}; one[family]=n;
+  if(votemapCfg){ votemapCfg.family_minutes=Object.assign({},cur,one); renderMissionPool(); }
+  jpost('/api/votemap',{key:'family_minutes',value:one}).then(function(r){ if(r&&r.ok===false)showToast('Failed: '+(r.error||'?')); }).catch(function(){ showToast('Failed: is the bot running?'); });
+}
+function addFamilyMinutes(){
+  const ne=$('#vmFamName'), me=$('#vmFamMin');
+  const name=ne?String(ne.value||'').trim():'';
+  if(!name){ showToast('Type the start of the mission name first.'); return; }
+  setFamilyMinutes(name, me?me.value:'');
+}
+function removeFamilyMinutes(family){
+  family=String(family||'').trim(); if(!family) return;
+  const one={}; one[family]=null;
+  if(votemapCfg){ const fm=Object.assign({},votemapCfg.family_minutes||{}); delete fm[family]; votemapCfg.family_minutes=fm; renderMissionPool(); }
+  jpost('/api/votemap',{key:'family_minutes',value:one}).then(function(r){ if(r&&r.ok===false)showToast('Failed: '+(r.error||'?')); }).catch(function(){ showToast('Failed: is the bot running?'); });
+}
 function _vmAdvHtml(c){
   const esc=function(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');};
   const head='<div style="margin-top:9px;padding-top:8px;border-top:1px dashed var(--bd)">'

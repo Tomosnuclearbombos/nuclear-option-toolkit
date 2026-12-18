@@ -2259,7 +2259,43 @@ _VOTEMAP_KEYS = {
     "vote_style", "variants",                    # 1.9.0: one or two rounds; which missions are variants of which
     "boot_map",                                  # FIX 4: default/boot mission the server rotates to
     "ballot_size", "mode",                       # legacy aliases (bot maps them); harmless to keep
+    "family_minutes",                            # match length per mission family, checked below
 }
+
+
+def _family_minutes_value(value):
+    """/api/votemap family_minutes = {start of a mission name: minutes}. Only the families named change (the bot
+    merges them into the saved map); a family set to null or "" is removed. Checked by the bot loader's own rule: a
+    blank name is dropped, minutes are a whole number kept to 10..600 and a bad number is 180, so what is queued is
+    what the bot saves. Returns (value, "") or (None, error)."""
+    if not isinstance(value, dict):
+        return None, "family_minutes needs a {mission name start: minutes} object"
+    out = {}
+    for k, v in value.items():
+        k = str(k).strip()
+        if not k:
+            continue
+        if v is None or (isinstance(v, str) and not v.strip()):
+            out[k] = None                                   # remove this family
+            continue
+        try:
+            out[k] = max(10, min(600, int(v)))
+        except (TypeError, ValueError, OverflowError):
+            out[k] = 180
+    if not out:
+        return None, "no mission name given"
+    return out, ""
+
+
+def _bot_merges_family_minutes():
+    """True when the RUNNING bot's setter merges a partial family_minutes map: its dashboard votemap block says
+    family_minutes_merge. An older bot replaces the whole map, so a one-family change would drop the other families
+    until that bot is restarted on the new file."""
+    try:
+        with open(DASHBOARD, encoding="utf-8") as f:
+            return ((json.load(f) or {}).get("votemap") or {}).get("family_minutes_merge") is True
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 @app.route("/api/votemap", methods=["POST"])
@@ -2270,7 +2306,15 @@ def api_votemap():
     key = str(b.get("key", "")).strip()
     if key not in _VOTEMAP_KEYS:
         return jsonify({"ok": False, "error": "unknown key"})
-    _queue_admin({"action": "setvotemap", "key": key, "value": b.get("value")})
+    value = b.get("value")
+    if key == "family_minutes":
+        value, err = _family_minutes_value(value)
+        if err:
+            return jsonify({"ok": False, "error": err})
+        if not _bot_merges_family_minutes():
+            return jsonify({"ok": False, "error": "restart the bot first: the running bot would replace the "
+                                                  "whole family_minutes map with this one"})
+    _queue_admin({"action": "setvotemap", "key": key, "value": value})
     return jsonify({"ok": True})
 
 

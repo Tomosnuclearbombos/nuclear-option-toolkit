@@ -2,6 +2,12 @@
 
 What changed in each public release. Every GitHub release shows its own section from this file.
 
+## [3.0.1] 2026-12-18
+
+* **Match length per mission group in the web panel.** The Missions window now lists the match length for each mission group and can add, change or remove one. A change to one group keeps the others.
+* **Draws are recorded as draws.** A drawn match was saved in the match history as "ended early (vote)".
+* **Unit pictures for 0.35.** The live map's unit pictures are rebuilt from the 0.35 game files, with the C-75 Mercator, Q-4D Hammerhead and the new HLT trucks added.
+
 ## [3.0.0] 2026-12-18
 
 * **Built for game 0.35.** The plugin is built against the 0.35 game files. The 2.1.0 plugin does not build against them.
