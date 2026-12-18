@@ -102,9 +102,9 @@ namespace NukeStats
                 "Set each player's server tag to their rank shorthand, in its rank colour (from the bot's rank ladder; no "
                 + "ladder = no tag). Players see it in chat and on the leaderboard. OFF = the "
                 + "plugin leaves server tags alone (tags it already set stay until the player rejoins). Live.");
-            TagColours = config.Bind("Chat", "TagColours", false,
-                "Show the server tag in its rank colour. Off by default since game 0.35: the game's text to speech is given the tag "
-                + "with its colour code, which stops it reading that line when the player's chat filter is on. Live.");
+            TagColours = config.Bind("Chat", "TagColours", true,
+                "Show the server tag in its rank colour. On by default. The game's text to speech is given the tag with its colour "
+                + "code, which stops it reading that line when the player's chat filter is on: turn this off for plain tags. Live.");
             RemoteCommand = config.Bind("Chat", "RemoteCommand", true,
                 "Register the \"nukestats\" command on the game's remote command port: \"nukestats <verb> <args>\" runs the "
                 + "same line as a plugin_cmd file (setcfg, ban, kick, ...), so the bot can send plugin commands without "

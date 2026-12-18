@@ -114,8 +114,8 @@ ProfanityFilter = true
 ## Sets each player's server tag to their rank (rank only). The game shows it in chat and on the leaderboard.
 RankServerTag = true
 
-## Shows the rank tag in its colour. Off by default: with the colour code in the tag the game's text to speech does not read that player's lines when the chat filter is on.
-TagColours = false
+## Shows the rank tag in its colour. On by default. With the colour code in the tag the game's text to speech does not read that player's lines when the chat filter is on; turn this off for plain tags.
+TagColours = true
 
 ## Registers the "nukestats" remote command on the game's remote-command port, so the bot can send plugin commands without plugin_cmd files. Anyone who can reach that port can run plugin commands, and in the standard setup the relay port is reachable from the internet. Turn this off if you don't want that: the bot then uses plugin_cmd files. Needs a restart.
 RemoteCommand = true

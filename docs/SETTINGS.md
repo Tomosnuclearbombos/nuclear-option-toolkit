@@ -37,9 +37,9 @@ Sets each player's server tag to their rank. Rank only. The game shows it in cha
 *Default: `on`*
 
 ### Coloured rank tags
-Shows the rank tag in its colour. Off by default: with the colour code in the tag the game's text to speech does not read that player's lines when the chat filter is on.
+Shows the rank tag in its colour. On by default. With the colour code in the tag the game's text to speech does not read that player's lines when the chat filter is on; turn this off for plain tags.
 
-*Default: `off`*
+*Default: `on`*
 
 ### Remote command for the bot
 Registers the "nukestats" remote command on the game's remote-command port, so the bot can send plugin commands straight to the game instead of dropping plugin_cmd files (it falls back to the files on its own). Anyone who can reach the remote-command port can run plugin commands through it, and in the standard setup the relay port is reachable from the internet. Turn this off if you don't want that: the bot then sends plugin commands as plugin_cmd files. Needs a game server restart to apply.

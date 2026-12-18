@@ -54,10 +54,10 @@
    "group": "Messages & Feed",
    "owner": "plugin",
    "type": "toggle",
-   "default": "false",
+   "default": "true",
    "live": "live",
    "commonlyChanged": false,
-   "adminDescription": "Shows the rank tag in its colour. Off by default: with the colour code in the tag the game's text to speech does not read that player's lines when the chat filter is on.",
+   "adminDescription": "Shows the rank tag in its colour. On by default. With the colour code in the tag the game's text to speech does not read that player's lines when the chat filter is on; turn this off for plain tags.",
    "gameplay": false
   },
   {
