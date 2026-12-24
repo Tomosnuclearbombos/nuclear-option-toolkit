@@ -2,6 +2,10 @@
 
 What changed in each public release. Every GitHub release shows its own section from this file.
 
+## [3.0.2] 2026-12-24
+
+* **The plugin no longer contacts steamcommunity.com.** It used to look a player's name up there when the game had no name for them. It now shows the bot's last known name for them, or the name their own game reports.
+
 ## [3.0.1] 2026-12-18
 
 * **Match length per mission group in the web panel.** The Missions window now lists the match length for each mission group and can add, change or remove one. A change to one group keeps the others.

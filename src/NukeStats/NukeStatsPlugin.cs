@@ -50,7 +50,7 @@ namespace NukeStats
     public class NukeStatsPlugin : BaseUnityPlugin
     {
         public const string Guid = "anz.nukestats";
-        public const string Version = "3.0.1";
+        public const string Version = "3.0.2";
         internal static ManualLogSource Log;
         internal static NukeStatsPlugin Instance;
 
@@ -791,7 +791,6 @@ namespace NukeStats
             PatchSafety.DropMisfits();   // 0.35: every hook is in, the game has called none yet: take off any whose arguments no longer fit
 
             Log.LogInfo($"NukeStats {Version} loaded (+ team balance: autobalance fires ONLY on a LEAVE, then WARNS and waits before moving; protection tiers = new joiners (<{(BalanceNewJoinerSeconds!=null?BalanceNewJoinerSeconds.Value:900)}s, strongest) > then the best rank-evening pick; join-the-fuller-side = INSTANT spectate, no warning; + PvP !forfeit team-surrender vote (cd {ForfeitCooldownSeconds.Value}s); + PvP start-rank floor={PvpStartingRank.Value}; + admin !setrank/!setfunds/!addfunds; + live-map entity feed: AI aircraft + ships, heli/plane; LIFE EVENTS: a life ends ONLY on death/air-eject, survives disconnect + match-end (no match-end eject), balance/admin moves are life-NEUTRAL; strategic-strike announce removed; PvP balance: joinable-only team detect [spectate-move]; radar/spotting + jamming score VANILLA [per-player breaker armed]; FLOOD GUARD: A=REMOVED in 1.2.4 (the game already caps move commands at ~5/s per player; ours counted clicks, not wire RPCs, and false-kicked honest players) - move orders are NEVER dropped/warned/kicked by this plugin; B=silent-drop ServerRpc to dead netId [{(FloodDropDeadNet!=null&&FloodDropDeadNet.Value?"on":"off")}] + stale-netId exploit strikes -> stops match-start mass-DC; autobalance: never under MinPlayers={(BalanceMinPlayers!=null?BalanceMinPlayers.Value:6)} + {(BalanceWarnSeconds!=null?BalanceWarnSeconds.Value:300)}s WARNED hold, then MOVES the picked player via the swap mechanic (Cricket spawned high over open ocean (Swap.Altitude)); admin !swapteam/!forceteamswap [team swap + Cricket spawn HIGH over open ocean + eject -> UI reset, life/points-neutral]; + LIVE CONFIG (webcc settings menu via setcfg/dumpcfg -> live ConfigEntry edit + Config.Save)). RankFile={RankFilePath}");
-            WebNameProbe();   // 1.1.40: prove the name lookup's TLS path on this container
             DumpCfg();   // emit an initial [NOSTATS] cfg snapshot so the webcc settings menu has live values on load
             try { var tgo = new GameObject("NukeStatsTicker"); DontDestroyOnLoad(tgo); tgo.AddComponent<Ticker>(); Log.LogInfo("[diag] NukeStatsTicker up (fallback periodic driver; survives mission/scene changes)"); }
             catch (Exception e) { Log?.LogError("ticker create: " + e); }
@@ -844,7 +843,6 @@ namespace NukeStats
                 Perf.Lap(8);
                 NameTick();                           // 1.1.28: pump async Steam name resolution + OnNameResolved re-snap
                 Perf.Lap(9);
-                PumpWebNames();                       // 1.1.38: apply server-side Steam web lookups (placeholder killer)
                 Perf.Lap(10);
                 PumpJoinAnnounces();                  // 1.1.28: ranked join lines waiting on name resolution (<=8s)
                 Perf.Lap(11);
@@ -3369,107 +3367,6 @@ namespace NukeStats
         // RawNames on use so every composer agrees at once) -> the game's own "ID: <steam64>"
         // sentinel. NEVER throws - ~70 call sites interpolate this inside action methods (see
         // the F4 hard rule).
-        // WEB NAME LOOKUP (1.1.38, Tomo): when the game's own Steam resolution stalls, ask
-        // Steam's public profile XML directly from the server - same data the clients read.
-        // Background thread, fail-open; result applied on the main tick. The bot's rank-file
-        // fallback stays as the belt to this brace.
-        static readonly Dictionary<string, float> _webNameTried = new Dictionary<string, float>(StringComparer.Ordinal);
-        static readonly List<KeyValuePair<string, string>> _webNameResults = new List<KeyValuePair<string, string>>();
-        static readonly object _webNameLock = new object();
-        static readonly System.Text.RegularExpressions.Regex _webNameRe =
-            new System.Text.RegularExpressions.Regex("<steamID><!\\[CDATA\\[(.*?)\\]\\]></steamID>",
-                System.Text.RegularExpressions.RegexOptions.Singleline);
-
-        // WebClient's default 100s timeout can pin a thread-pool thread when Steam is slow.
-        sealed class TimeoutWebClient : System.Net.WebClient
-        {
-            protected override System.Net.WebRequest GetWebRequest(Uri address)
-            {
-                var r = base.GetWebRequest(address);
-                if (r != null) { r.Timeout = 10000; }
-                return r;
-            }
-        }
-
-        // Boot probe: fetch the Steam community root ONCE on a background thread purely to
-        // prove TLS works under this container's Mono (the lookup's only silent failure mode).
-        // No SteamID involved. Result lands in the BepInEx log as [webname] probe OK/FAIL.
-        internal static void WebNameProbe()
-        {
-            try
-            {
-                System.Threading.Tasks.Task.Run(() =>
-                {
-                    try
-                    {
-                        System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
-                        using (var wc = new TimeoutWebClient())
-                        {
-                            wc.Headers.Add("User-Agent", "Mozilla/5.0");
-                            string body = wc.DownloadString("https://steamcommunity.com/");
-                            Log?.LogInfo($"[webname] probe OK - TLS works here ({body.Length} bytes); name lookup is live");
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        Log?.LogWarning("[webname] probe FAILED - server-side name lookup unavailable, "
-                                        + "bot rank-file fallback still covers names: " + e.Message);
-                    }
-                });
-            }
-            catch { }
-        }
-
-        static void MaybeWebNameLookup(string sid)
-        {
-            try
-            {
-                if (string.IsNullOrEmpty(sid) || sid == "0" || sid.Length != 17) return;
-                float now = Time.time;
-                if (_webNameTried.TryGetValue(sid, out var last) && now - last < 120f) return;
-                _webNameTried[sid] = now;
-                System.Threading.Tasks.Task.Run(() =>
-                {
-                    try
-                    {
-                        System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
-                        using (var wc = new TimeoutWebClient())
-                        {
-                            wc.Headers.Add("User-Agent", "Mozilla/5.0");
-                            string xml = wc.DownloadString("https://steamcommunity.com/profiles/" + sid + "/?xml=1");
-                            var m = _webNameRe.Match(xml);
-                            if (!m.Success) return;
-                            string n = System.Net.WebUtility.HtmlDecode(m.Groups[1].Value.Trim());
-                            n = n.Replace("<", "").Replace(">", "");          // never let a name smuggle rich text
-                            if (n.Length == 0 || n.Length > 48) return;
-                            lock (_webNameLock) _webNameResults.Add(new KeyValuePair<string, string>(sid, n));
-                        }
-                    }
-                    catch { }                                                 // lookup is best-effort
-                });
-            }
-            catch { }
-        }
-
-        static void PumpWebNames()   // on the main tick: apply fetched names + retag
-        {
-            try
-            {
-                if (_webNameResults.Count == 0) return;
-                List<KeyValuePair<string, string>> got;
-                lock (_webNameLock) { got = new List<KeyValuePair<string, string>>(_webNameResults); _webNameResults.Clear(); }
-                foreach (var kv in got)
-                {
-                    // never clobber a resolved name; only fill gaps/placeholders
-                    if (RawNames.TryGetValue(kv.Key, out var cur) && !string.IsNullOrEmpty(cur) && !cur.StartsWith("ID: ")) continue;
-                    RawNames[kv.Key] = kv.Value;
-                    Trace("WebNameApplied");
-                    Log?.LogInfo($"[webname] {kv.Key.Substring(kv.Key.Length - 4)} resolved via Steam web lookup");
-                }
-            }
-            catch (Exception e) { Log?.LogError("PumpWebNames: " + e); }
-        }
-
         internal static string RawNameOf(Player p)
         {
             try
@@ -3497,11 +3394,10 @@ namespace NukeStats
                         RawNames[sid] = fb;
                         return fb;
                     }
-                    MaybeWebNameLookup(sid);   // 1.1.38: about to show the placeholder -> ask Steam now
                 }
                 // 1.9.1 (owner 2026-10-11): Steam has no name for this account (a new account with no community
-                // profile, or the web lookup refused), so the name the player's own game reported when it connected
-                // stands in for the placeholder. Not cached into RawNames: the moment Steam or the web lookup resolves,
+                // profile, or Steam is slow), so the name the player's own game reported when it connected
+                // stands in for the placeholder. Not cached into RawNames: the moment Steam resolves,
                 // that name wins on the next call.
                 string reported = ReportedName(p);
                 if (reported != null) return reported;

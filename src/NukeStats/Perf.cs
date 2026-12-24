@@ -137,7 +137,7 @@ namespace NukeStats
         internal static readonly string[] PlugNames =
         {
             "PerfTick", "RttProbe", "FactionColours", "PvETimeout", "SelfTest", "Annihilate", "", "PingKick",
-            "TkWatch", "Names", "WebNames", "JoinAnnounces", "Snapshot", "CleanupPilots", "Balance", "PendingBalance",
+            "TkWatch", "Names", "", "JoinAnnounces", "Snapshot", "CleanupPilots", "Balance", "PendingBalance",
             "Bounces", "Life", "Pos", "MapEnt", "Tk", "", "Grief", "AirPanel", "Catchup", "RankFunds",
             "LimboWatch", "Commands", "", "Perf",   // a blank name = a slot this build does not use (not printed)
             "Humans"    // 1.9.6 test 3: the frame's player list (built by the first caller, which used to be RttProbe)
