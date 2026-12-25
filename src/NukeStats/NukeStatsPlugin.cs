@@ -50,7 +50,7 @@ namespace NukeStats
     public class NukeStatsPlugin : BaseUnityPlugin
     {
         public const string Guid = "anz.nukestats";
-        public const string Version = "3.0.2";
+        public const string Version = "3.1.1";
         internal static ManualLogSource Log;
         internal static NukeStatsPlugin Instance;
 
@@ -281,7 +281,7 @@ namespace NukeStats
                 "Minimum seconds between auto-balance moves (anti-churn).");
             // (1.2.0: Balance.GraceSeconds removed - superseded by Balance.WarnSeconds. Its last reader was
             //  !autobalance, which quoted it to players and therefore LIED whenever the two disagreed
-            //  (S1: GraceSeconds 180 vs WarnSeconds 450 => "~3 min" for a 7.5-min hold). ExplainAutobalance
+            //  (live server: GraceSeconds 180 vs WarnSeconds 450 => "~3 min" for a 7.5-min hold). ExplainAutobalance
             //  now reads WarnSeconds with MaybeBalance's own rounding, so the two can never disagree.)
             BalanceMinPlayers = Config.Bind("Balance", "MinPlayers", 6,
                 "Auto-balance never MOVES anyone mid-match unless at least this many HUMANS are on the server "
@@ -482,7 +482,7 @@ namespace NukeStats
                 + "for every player-caused unit death. The game exposes no max-HP, so total-credited-damage-at-death is the "
                 + "best proxy for a unit effective HP pool - collected over time it builds an empirical per-unit kill-threshold "
                 + "table used to calibrate the teamkill MinDamage floor. Log-only; no gameplay effect.");
-            // 1.9.5 (owner 2026-10-06: "the AI limiter can be removed, we limit AI via the mission file now anyway"):
+            // 1.9.5 (owner request):
             // the AILimit.* binds are deleted with the limiter. They live on in RetiredCfgKeys (accepted and ignored by
             // setcfg); BepInEx keeps them untouched in an existing cfg. It was off on both servers (Enforce = false).
             // 1.2.4: Flood.Enforce / FleetOrdersPerSec / FleetOrderBurst / OrderSpamKickSeconds are DELETED
@@ -1502,7 +1502,7 @@ namespace NukeStats
         // same transport ping family as lobby HostPing / server-list (tens of ms).
         // Fallback: raw IConnection.SendNotify (1-byte, NOT NetworkPingMessage) → OnDelivered, minus one
         // server-frame bias. Notify alone inflates badly: ACK is piggybacked on the client's next
-        // outbound (or empty-ack timeout) + Unity tick scheduling — Tomo on 1.1.7 saw ~94ms vs ~16–25ms list.
+        // outbound (or empty-ack timeout) + Unity tick scheduling — the owner on 1.1.7 saw ~94ms vs ~16–25ms list.
         // Fail-soft: Steam miss → Notify; Notify hard-fail → disable Notify only (Steam may still work).
         const float RttProbeIntervalSec = 2.0f;
         const float RttEmaAlpha = 0.45f;
@@ -1582,7 +1582,7 @@ namespace NukeStats
             catch { }
         }
 
-        // 2026-10-15 (owner: "can you make it more efficient then?"): the Steam types used to be looked up the first time
+        // 2026-10-15 (owner request): the Steam types used to be looked up the first time
         // a player's ping was checked, on the main thread, during the first player's join. AccessTools.TypeByName on a
         // name without its assembly falls back to listing every type of every loaded assembly, four times: 159-196 ms
         // frames (RttProbe 107-122 ms) six times on 13-14 Oct. Now they are looked up once at plugin start (nobody is
@@ -3001,7 +3001,7 @@ namespace NukeStats
         //          semantics). No new physics query is ever issued.
         // CARRIER DECKS FAIL BOTH LEGS: a floating deck sits above the waterline - the game's own
         // deck-recovery gate requires transform.position.y > Datum.LocalSeaY for every deck exit
-        // that returns to inventory (live carrier recoveries on S2 prove it), and Ship declares
+        // that returns to inventory (live carrier recoveries on a live server prove it), and Ship declares
         // itself sinking once its origin drops below LocalSeaY - so a deck is well clear of the
         // 1m margin; and a deck hit fails leg 2 because the deck collider carries the ship's
         // non-water sharedMaterial (that collider's attachedRigidbody is precisely what makes
@@ -3375,18 +3375,25 @@ namespace NukeStats
                 string sid = Sid(p);
                 if (!string.IsNullOrEmpty(sid) && RawNames.TryGetValue(sid, out var r) && !string.IsNullOrEmpty(r))
                     return r;
+                // The name the player's own game sent when it connected comes first: nearly every join has one, and it follows
+                // a rename straight away.
+                bool keyed = !string.IsNullOrEmpty(sid) && sid != "0";
+                string reported = ReportedName(p);
+                if (reported != null)
+                {
+                    if (keyed) { RawNames[sid] = reported; SendName(sid, reported); }
+                    return reported;
+                }
                 var pn = p.GetPlayerName();                  // never null (falls back to "Player" / "ID: <sid>")
                 string n = pn != null ? pn.SanitizedName : null;
                 if (IsResolved(n))
                 {
-                    if (!string.IsNullOrEmpty(sid) && sid != "0") RawNames[sid] = n;
+                    if (keyed) RawNames[sid] = n;
                     return n;
                 }
-                // 1.1.29: Steam unresolved -> the bot's last-known display name (rank-file field 6)
-                // beats the sentinel. Cached in RawNames so the whole plugin flips to it at once
-                // (this IS the player's last-known Steam persona, so a later live resolution would
-                // agree in the overwhelming case; a rejoin re-resolves fresh via PruneLeavers).
-                if (!string.IsNullOrEmpty(sid) && sid != "0")
+                // no name sent: the bot's last-known name (rank-file field 6) beats the placeholder. Cached in RawNames
+                // so the whole plugin uses it at once; PruneLeavers clears it when the player leaves.
+                if (keyed)
                 {
                     LoadRankMap();
                     if (NameFallback.TryGetValue(sid, out var fb) && !string.IsNullOrEmpty(fb))
@@ -3395,12 +3402,6 @@ namespace NukeStats
                         return fb;
                     }
                 }
-                // 1.9.1 (owner 2026-10-11): Steam has no name for this account (a new account with no community
-                // profile, or Steam is slow), so the name the player's own game reported when it connected
-                // stands in for the placeholder. Not cached into RawNames: the moment Steam resolves,
-                // that name wins on the next call.
-                string reported = ReportedName(p);
-                if (reported != null) return reported;
                 return PlaceholderName(sid);
             }
             catch { return "?"; }
@@ -3409,28 +3410,32 @@ namespace NukeStats
         static readonly System.Text.RegularExpressions.Regex _steamIdIn =
             new System.Text.RegularExpressions.Regex(@"7656119\d{10}");
 
-        // The name the client sent with its connection (the game keeps it in the auth data; on a server whose Steam
-        // lookup fails the game's own PlayerName drops it). Cleaned the way the game cleans a Steam name, and refused
-        // when it is a placeholder, digits only, or carries a Steam ID, so a SteamID can never be shown as a name.
+        // The name the client sent with its connection (the game keeps it in the auth data), with rich text taken out the way
+        // the game does it. It is refused when it is empty, a placeholder, or carries a Steam ID, so a SteamID can never be
+        // shown as a name.
         static string ReportedName(Player p)
         {
-            try
-            {
-                string n = p.GetAuthData()?.ClientReportedSteamName;
-                if (string.IsNullOrWhiteSpace(n)) return null;
-                n = (n.SanitizeRichText(32) ?? "").Trim();
-                // 1.9.2: also swap characters the name font cannot draw, as the game does for a Steam name
-                // (Player.GetPlayerName), so the fallback is the same string the Steam name will be later
-                if (GameAssets.i != null && GameAssets.i.playerNameFont != null)
-                    n = (n.ReplaceCharactersNotInFont(GameAssets.i.playerNameFont) ?? "").Trim();
-                if (!IsResolved(n) || _steamIdIn.IsMatch(n)) return null;
-                bool digitsOnly = true;
-                foreach (char ch in n) { if (!char.IsDigit(ch) && !char.IsWhiteSpace(ch)) { digitsOnly = false; break; } }
-                if (digitsOnly) return null;
-                if (string.Equals(n, "Pilot", StringComparison.OrdinalIgnoreCase)) return null;
-                return n;
-            }
+            try { return CleanReportedName(p.GetAuthData()?.ClientReportedSteamName); }
             catch { return null; }
+        }
+
+        internal static string CleanReportedName(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            var sb = new StringBuilder(raw.Length);
+            foreach (char ch in raw) if (!char.IsControl(ch)) sb.Append(ch);
+            string n = (sb.ToString().SanitizeRichText(32) ?? "").Trim();
+            if (n.Length > 0 && char.IsHighSurrogate(n[n.Length - 1])) n = n.Substring(0, n.Length - 1).Trim();   // never half an emoji
+            if (!IsResolved(n) || n == "[unknown]" || _steamIdIn.IsMatch(n)) return null;
+            if (string.Equals(n, "Pilot", StringComparison.OrdinalIgnoreCase)) return null;
+            return n;
+        }
+
+        // Tells the bot the name this player's game sent, once per visit: it stores it, so a rename shows straight away.
+        static void SendName(string sid, string n)
+        {
+            try { Out("{\"t\":\"name\",\"id\":\"" + sid + "\",\"n\":\"" + Esc(n) + "\"}"); }
+            catch (Exception e) { Log?.LogError("SendName: " + e); }
         }
 
         // User-facing display name for plugin-composed chat/broadcast lines: "[TAG] Name" while
@@ -3540,7 +3545,7 @@ namespace NukeStats
             try
             {
                 if (Time.time - _lastEnd < 20f) return;                 // debounce paired/dup calls
-                // 10-14 (owner): a mission can end with a DEFEAT outcome (Carrier Fleet Breakthrough "Annex Airwing
+                // 10-14 (owner): a mission can end with a DEFEAT outcome (a large mission "Annex Airwing
                 // Lost" = PALA Defeat). The game shows that as a win for the other side, so it is one here too: the
                 // one other HQ is the winner. Before this a Defeat ending recorded no result (no W/L, no top 3).
                 if (string.Equals(endType, "Defeat", StringComparison.OrdinalIgnoreCase))
@@ -5435,7 +5440,7 @@ namespace NukeStats
         // co-op / not-a-PvP-match -> not balanceable.
         // 1.9.5: the game's own faction HQ list (FactionRegistry, which the game's AI spawner also reads) instead of
         // FindObjectsOfType<FactionHQ>, which searched the whole scene: on a co-op mission the ping kicker's PvP check and
-        // Annihilate each did it every second (~11 and ~20 ms of one frame on S2). Same order as the old search (instance
+        // Annihilate each did it every second (~11 and ~20 ms of one frame on a live server). Same order as the old search (instance
         // id); falls back to the search if the registry is ever empty.
         internal static List<FactionHQ> AllHQs()
         {
@@ -5794,7 +5799,7 @@ namespace NukeStats
                 float maxTime = CurrentMissionMaxTime();
                 if (maxTime <= 0f) return;
                 int lead = TimeoutLeadSeconds != null ? Mathf.Max(0, TimeoutLeadSeconds.Value) : 120;
-                // 1.8.5 audit (S2 19:37 today: "VICTORY! Primeva wins" + 500/250/100 one second after an admin map
+                // 1.8.5 audit (live server 19:37 today: "VICTORY! Primeva wins" + 500/250/100 one second after an admin map
                 // change - "HUH?!"): the bot's / an admin's set-time-remaining rewrites CurrentMissionOption.MaxTime
                 // to tsl+10, which lands INSIDE the lead window, and this tick resolved the cut as a timer expiry -
                 // a false AI victory (PvE) or a false score win (PvP), placement points paid. A natural expiry
@@ -7122,7 +7127,7 @@ namespace NukeStats
 
         // Faction-safe drop point for the CURRENT map + the DESTINATION team: a swapped player
         // spawns far behind their own side, at the map edge (Heartland: BDF north / PALA south;
-        // Ignus: BDF east / PALA west - per Tomo's original design). Unknown faction -> the neutral
+        // Ignus: BDF east / PALA west - per the owner's original design). Unknown faction -> the neutral
         // open-ocean corner, so odd missions never spawn anyone somewhere worse than before.
         static SpawnXZ FactionDropPos(FactionHQ hq)
         {
@@ -7758,7 +7763,7 @@ namespace NukeStats
                 var verb = t.Substring(1).Split(new[] { ' ', '\t' }, 2)[0].Trim();
                 if (verb.Length == 0) return false;
                 // ANY all-digit verb is a ballot vote and must stay visible. The whitelist below
-                // enumerated "1".."6", which silently muted !7-!10 the moment S2's ballot grew to
+                // enumerated "1".."6", which silently muted !7-!10 the moment a live server's ballot grew to
                 // ten options (coop 4 + pvp 6): the votes still counted, but nobody - not even the
                 // voter - saw the line, so players re-typed them against the game's chat rate
                 // limit. A list in the PLUGIN cannot track a BOT-side ballot-size change without a
@@ -7828,7 +7833,7 @@ namespace NukeStats
                 string sid = Sid(player);
                 string raw = RawNameOf(player);
                 FactionHQ hq = null; try { hq = player.HQ; } catch { }
-                // 1.1.36 (Tomo): ally chat only reaches allies, so render the WHOLE line in the
+                // 1.1.36 (the owner): ally chat only reaches allies, so render the WHOLE line in the
                 // ally blue #008FFF; all-chat keeps the faction-coloured name + white message.
                 // Chat colour is ABSOLUTE and one line serves everyone - unchanged since 1.1.30.
                 // (A per-viewer blue/red variant was added in 1.3.9 and reverted in 1.3.12:
@@ -8113,7 +8118,7 @@ namespace NukeStats
     // by name ("Victory"/"Defeat") so we don't need the internal EndType enum.
     // Authoritative winner: the winning faction's HQ declares the end.
     // 10-13: ONLY THE CALL THAT ENDS THE GAME IS THE RESULT. A mission's objectives keep running through the game's 95 s
-    // wait after the end, so a second EndGame outcome can still fire: Carrier Fleet Breakthrough on 10-13, PALA won at
+    // wait after the end, so a second EndGame outcome can still fire: a large mission on 10-13, PALA won at
     // 22:01:51, then BDF's "Sink Enemy Carriers" finished when the carrier sank and declared its own Victory at 22:02:20.
     // The game ignores a call like that (its RPC handler acts only while the resolution is Ongoing, and the first call
     // sets it straight away). The old 20 s debounce had run out, so we paid a second
@@ -8228,7 +8233,7 @@ namespace NukeStats
         }
     }
 
-    // Always hide the "pilot rescued/captured" feed line (Tomo: keep noise suppressed).
+    // Always hide the "pilot rescued/captured" feed line (the owner: keep noise suppressed).
     [HarmonyPatch(typeof(MessageManager), "RpcPilotCaptureMessage")]
     internal static class PilotMsgSuppressPatch
     {

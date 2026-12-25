@@ -16,7 +16,7 @@ namespace NukeStats
     // runs Missile.Detonate -> RpcDetonate -> Motor.Destruct -> Burnout(true), which throws on the removed trail
     // (Burnout+0x22 ParticleSystem.Stop, or Burnout+0x41 TrailEmitter.StopTrail). UserCode_RpcDetonate stops at its first
     // line: no warhead detonation, no RpcDetonate to the clients, never destroyed, so the missile stays on the server and
-    // on every client until the mission ends. 2 to 12 per 10 minutes of Rising Tsunami.
+    // on every client until the mission ends. 2 to 12 per 10 minutes of a large mission.
     //
     // Fix: a prefix on Missile.Motor.Burnout drops removed entries (Unity's null) from that motor's own particle-system
     // and trail-emitter arrays, then the game's code runs unchanged on what is left, so the detonation goes through.

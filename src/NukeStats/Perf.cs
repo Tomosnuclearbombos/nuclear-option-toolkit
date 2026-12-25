@@ -756,7 +756,7 @@ namespace NukeStats
             else if (_runningSince < 0f) _runningSince = now;
             bool want = (Timing != null && Timing.Value) || SelfTest.Overriding;   // the self-test times every frame while it runs
             // The hooks only go in once a mission has been running for 1 s. Installed in the first frames after
-            // a start (Timing saved on in the config) they aborted the game (2026-10-06, S1: signal 6 inside
+            // a start (Timing saved on in the config) they aborted the game (2026-10-06, live server: signal 6 inside
             // Harmony.Patch); switched on mid-mission they always worked.
             if (want && !_on && running && now - _runningSince >= InstallAfterSec) Install();
             else if (!want && _on) Uninstall();
@@ -776,14 +776,14 @@ namespace NukeStats
         // Owner 2026-10-07: "dig into the audio and those other settings". Each switch is off by default and is undone
         // when switched off again. Checked against the live game code and its unit files (2026-10-07):
         //  - sound: NO switch. Pausing it (AudioListener.pause, test 8) made the sound stages grow the longer it was on
-        //    (38 -> 143 ms/s on S1): the game keeps restarting sounds it sees stopped.
+        //    (38 -> 143 ms/s on a live server): the game keeps restarting sounds it sees stopped.
         //  - animators: all but five use the PilotController (the pilot model). The five others move landing gear on two
         //    aircraft and carry the gear colliders, so they are never touched.
         //  - constraints: ships' wake foam and the rams on four trucks and the howitzer have nothing under them that
         //    the game reads. Aircraft are never touched: one fighter's constraint steers its thrust direction.
         //  - particles: NO switch. Stopping them is out (flares and chaff are only removed, and stop decoying missiles,
         //    once their particles stop; pooled effects return on OnParticleSystemStopped). Stripping the screen-only
-        //    modules (test 9 Perf.SkipParticleExtras) showed no clear gain on S1; owner 2026-10-07: "don't use the
+        //    modules (test 9 Perf.SkipParticleExtras) showed no clear gain on a live server; owner 2026-10-07: "don't use the
         //    particle switch, remove it".
         static bool _scanAnim, _scanCon;
         static readonly HashSet<int> _seenUnits = new HashSet<int>();

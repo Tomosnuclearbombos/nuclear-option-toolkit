@@ -9,9 +9,9 @@ using HarmonyLib;
 
 namespace NukeStats
 {
-    // 1.9.2 (owner 2026-10-13: "build it all as part of the update"): WHICH part of a mission made a hitch.
+    // 1.9.2 (owner request): WHICH part of a mission made a hitch.
     //
-    // The 0.76 s frame on S2 10-12 was all inside MissionRunner.Update, the game's objective runner. Every frame it asks
+    // The 0.76 s frame on a live server 10-12 was all inside MissionRunner.Update, the game's objective runner. Every frame it asks
     // each running objective whether it is done (UpdateAndCheck); a finished objective runs its outcomes (Outcome.Complete:
     // SpawnUnitOutcome spawns every unit of the outcome in that one frame) and those start the next objectives (OnStart).
     // These timers put a name on it: each objective's check, start and completion (MissionRunner.CompleteObjective, which
@@ -22,7 +22,7 @@ namespace NukeStats
     // 2026-10-13 CRASH FIX: the first build hooked each objective type's UpdateAndCheck/OnStart where the type inherits
     // them, and for DestroyUnits, CaptureAirbase and ReachWaypoints that is the GENERIC base CompleteOrderObjective<T>.
     // Mono runs one compiled copy of such a method for every T that is a class, and a Harmony hook on one T replaces that
-    // copy for all of them: OnStart then built the Waypoint list for a DestroyUnits objective and Mono aborted (S2, 13
+    // copy for all of them: OnStart then built the Waypoint list for a DestroyUnits objective and Mono aborted (live server, 13
     // crashes, every player disconnected each time). Nothing declared on a generic type is ever hooked now
     // (PatchSafety.IsShared, also enforced by PatchSafety.Audit): starts are timed through MissionRunner.StartObjective, and
     // those three types' checks through their own CheckComplete and TryGetPosition, which the concrete types declare.

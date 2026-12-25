@@ -16,15 +16,15 @@ using UnityEngine.Events;
 namespace NukeStats
 {
     // 2026-10-15 (owner: "try that approach on the test server and be thorough"; no extra daily restarts). Both servers'
-    // managed heap grows all day (S2 146 MB after the 05:00 restart, about 960 MB by the next morning) and a bigger heap
+    // managed heap grows all day (live server 146 MB after the 05:00 restart, about 960 MB by the next morning) and a bigger heap
     // means longer garbage-collection pauses. The game does a full clean-up at every mission change (empty scene, its
     // registries cleared, a forced full collection, then the log line "MonoHeap: used / heap MB (After CLEANUP)"), but a few
     // long-lived references still point into each ended mission. One kept reference to one dead unit keeps its old FactionHQ,
     // and through it most of that mission, so every mission change leaves a few MB to tens of MB behind for good.
     //
     // Measured on the test server (10 missions in one process): our own PerfExtra._vaporOff and
-    // ObjectiveThrottle._next/_before kept 72 MB after 10 missions (about 8 MB more per change); the game's Carrier Fleet
-    // Breakthrough objectives stay hooked on the server's spawn event for the life of the process (8.9 MB per CFB played).
+    // ObjectiveThrottle._next/_before kept 72 MB after 10 missions (about 8 MB more per change); a mission's
+    // objectives stay hooked on the server's spawn event for the life of the process (8.9 MB per mission played).
     // Releasing them after each clean-up kept the floor at 154 MB instead of 183 after four missions.
     //
     // WHEN: once per mission change, right after the game's own GameManager.ResetGame. On the dedicated server that runs
@@ -96,8 +96,8 @@ namespace NukeStats
                 + "in memory). Takes effect at the next mission change.");
             UnhookEndedObjectives = config.Bind("MemHygiene", "UnhookEndedObjectives", true,
                 "At each mission change, objectives of missions that have ended are taken off the server's spawn event. The game "
-                + "never does this for an objective that a mission stopped or that was still running at the end (Carrier Fleet "
-                + "Breakthrough's airframe objectives), so they stayed for the life of the server, kept their old mission in "
+                + "never does this for an objective that a mission stopped or that was still running at the end"
+                + ", so they stayed for the life of the server, kept their old mission in "
                 + "memory and logged a '[CrashAircraftObjective]' line for player aircraft in every later mission.");
             DropOldMissionListeners = config.Bind("MemHygiene", "DropOldMissionListeners", true,
                 "At each mission change, the destroyed mission managers of earlier missions are taken off the host's disconnect "

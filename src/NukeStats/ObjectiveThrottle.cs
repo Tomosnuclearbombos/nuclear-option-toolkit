@@ -9,7 +9,7 @@ namespace NukeStats
 {
     // Owner 2026-10-13 ("Yep make those fixes"): DestroyUnits objectives check every target unit every frame.
     //
-    // The mission timers showed it on S2: on Escalation the "DamageHighValueTargets" objective spent about 10 ms of every
+    // The mission timers showed it on a live server: on Escalation the "DamageHighValueTargets" objective spent about 10 ms of every
     // second just asking whether each of its targets was dead, and a few "Threaten..." ones 1-2 ms a second each. Each
     // frame the game looks every remaining target up by name and rebuilds the objective's list of target positions (the
     // HQ sorts its airbases and depots by those every few seconds; players' markers are worked out on their own machines).
@@ -19,7 +19,7 @@ namespace NukeStats
     // checks again, and so on while targets keep dying: the game marks only ONE target per check, so a nuke that kills 30
     // still registers them on 30 frames in a row, as before. Only DestroyUnits objectives (exact type).
     //
-    // HOW (rebuilt 2026-10-13 after the S2 crashes): nothing of the game's objective code is hooked or replaced. Just
+    // HOW (rebuilt 2026-10-13 after the live server crashes): nothing of the game's objective code is hooked or replaced. Just
     // before MissionRunner.Update runs, the DestroyUnits objectives that are not due this frame are taken out of its
     // ActiveObjectives list; a finaliser (it runs even if the game throws) puts them back where they were straight after,
     // unless the frame stopped or completed them. The game's own loop does everything else. The first build hooked the

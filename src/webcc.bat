@@ -1,6 +1,6 @@
 @echo off
 cd /d "%~dp0"
-REM Resolve WebCC port from .nost-data\config.json (web.port) so S2 opens :8771, not hardcoded :8770.
+REM Resolve WebCC port from .nost-data\config.json (web.port) so a second server opens :8771, not hardcoded :8770.
 if not defined NOST_DATA_DIR set "NOST_DATA_DIR=%~dp0.nost-data"
 set "WEBPORT=8770"
 if exist "%NOST_DATA_DIR%\config.json" (

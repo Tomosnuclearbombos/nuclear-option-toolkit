@@ -9,8 +9,8 @@ using UnityEngine.Profiling;
 
 namespace NukeStats
 {
-    // 1.9.6 diagnostics (owner 2026-10-08: "sure implement that"). The memory the game still holds after its full clean-up
-    // at each mission change grows all day (S2 10-07: 92 MB at 18:23 -> 600 MB at 03:42) and the 100-200 ms "Update loop"
+    // 1.9.6 diagnostics (owner request). The memory the game still holds after its full clean-up
+    // at each mission change grows all day (live server 10-07: 92 MB at 18:23 -> 600 MB at 03:42) and the 100-200 ms "Update loop"
     // hitches look like garbage-collection pauses. Once a minute this adds to the perf line: the managed heap, how many
     // collections ran, and how many entries the plugin's and the Tacview recorder's own lists hold, so a night shows whose
     // data grows. Only the plugin's and the recorder's fields are read (never the game's: reading a field can run code).

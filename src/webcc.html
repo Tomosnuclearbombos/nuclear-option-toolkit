@@ -3945,7 +3945,7 @@ function _tkMethodInfo(method,weapon){
   return {label:'No weapon recorded',color:'#c9a0ff',counted:true,
     desc:'Top damager, but the game recorded no weapon — often not a real kill.'};
 }
-// 0.9.43 (Tomo's spec): every unit that died in the same blast window, name by name, enemy vs friendly,
+// 0.9.43: every unit that died in the same blast window, name by name, enemy vs friendly,
 // so a collateral verdict is judgeable at a glance. r.units = [{n,f:'e'|'f',d}], r.unitsMore = overflow count.
 function _tkUnitsRow(r,row){
   const u=r.units;

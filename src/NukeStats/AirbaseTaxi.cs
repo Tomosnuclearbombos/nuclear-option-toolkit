@@ -12,7 +12,7 @@
 //   - AggressiveTakeoff: the plane first in the takeoff queue stops braking for other planes and does not wait at
 //     runway crossings, so it commits to the runway.
 //   - extra spawns: a side short of AI may spawn up to MaxSpawnsPerCheck aircraft in one 5-second deployment check
-//     (owner: "That's going to be good add that too"); each goes through the game's own spawn and our AiAirportRotation.
+//     (owner request); each goes through the game's own spawn and our AiAirportRotation.
 // Left out on the owner's word: the stuck timer (removing AI would cost frames) and the mod's own airbase rotation (ours,
 // AiAirportRotation, stays). Everything here only changes AI taxi/takeoff/spawn timing choices.
 //

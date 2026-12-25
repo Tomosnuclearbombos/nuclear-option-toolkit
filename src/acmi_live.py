@@ -211,7 +211,7 @@ class AcmiState:
         if o is None:
             return
         # An explosion usually lives under a second, so it is declared AND removed inside one read of the file and
-        # was never delivered (owner 2026-10-08: "only seeing the explosions sometimes"). Keep it a little while so
+        # was never delivered (owner request). Keep it a little while so
         # the next delta still carries it; its removal goes out in the same delta and the page fades it.
         if o["k"] == "x" and o["x"] is not None:
             o["gone_t"] = self.t

@@ -1223,7 +1223,7 @@ class CommandCentre(App):
             who, amt = who.strip(), amt.strip()
             if not who or not amt:
                 self._respond(Text("usage: grant <player name or steamID> <points>   "
-                                   "e.g.  grant Tomo 100   (use -50 to remove)", style="grey50"))
+                                   "e.g.  grant PlayerName 100   (use -50 to remove)", style="grey50"))
                 return
             try:
                 pts = float(amt)
@@ -1370,7 +1370,7 @@ class CommandCentre(App):
             r.write(t)
         r.write(Text("LOCAL: grant <player> <pts> · leaderboard · ranks · rankpreview · endmission · raw <cmd> · help · cls · quit",
                      style="#4DD0E1"))
-        r.write(Text("  grant adds rank points to a player (offline or online) and re-ranks them - e.g.  grant Tomo 100  (or -50 to remove)",
+        r.write(Text("  grant adds rank points to a player (offline or online) and re-ranks them - e.g.  grant PlayerName 100  (or -50 to remove)",
                      style="grey58"))
         r.write(Text("  CLICK a player row for Grant / Kick / Ban / Copy-SteamID  ·  CLICK any console or activity line to copy it to the clipboard",
                      style="grey58"))

@@ -5,16 +5,16 @@ using HarmonyLib;
 
 namespace NukeStats
 {
-    // 2026-10-13 (owner: "Make sure the issue never occurs again"): NEVER hook a method declared on a generic type.
+    // 2026-10-13 (owner request): NEVER hook a method declared on a generic type.
     //
     // On this Mono, a generic class's method runs as ONE compiled copy for every type argument that is a class, and a
     // Harmony hook on one instantiation replaces that copy for all of them, specialised for the type it was built for. The
     // 1.9.2/1.9.2 mission timers hooked CompleteOrderObjective<T>.OnStart for three T; the last hook built the Waypoint
     // version for every objective, a DestroyUnits objective starting mid-mission built the wrong list and Mono aborted.
-    // S2 crashed 13 times on 10-13 and every player was disconnected each time.
+    // live server crashed 13 times on 10-13 and every player was disconnected each time.
     //
     // Removing such a hook does NOT undo it: Harmony rebuilds an empty wrapper for each instantiation and the shared copy
-    // stays replaced (proven on the test server 10-13: hook removed, server still crashed; S2 crashed again at 16:33 after
+    // stays replaced (proven on the test server 10-13: hook removed, server still crashed; live server crashed again at 16:33 after
     // timing was switched off). So the guard has to stop the hook before it goes in:
     //   InstallGuard (first thing in Awake): a prefix on Harmony.Patch itself refuses any hook of ours (an instance id
     //     starting with our GUID) on a generic type's method, logs an error, and patches nothing. Every manual hook in this

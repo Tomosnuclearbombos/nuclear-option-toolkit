@@ -284,6 +284,7 @@ namespace NukeStats
             {
                 Player p = h.GetInternalPlayer();
                 if (p == null) return;
+                NukeStatsPlugin.RawNameOf(p);   // the bot hears the name the player's game sent before the join line is written
                 if (NukeStatsPlugin.IsAdmin(p))
                 {
                     if (h.SetPermissionLevel(PermissionLevel.Admin))

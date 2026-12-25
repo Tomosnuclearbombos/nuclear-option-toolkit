@@ -2,6 +2,11 @@
 
 What changed in each public release. Every GitHub release shows its own section from this file.
 
+## [3.1.1] 2026-12-25
+
+* **Player names come from the player's own game.** The plugin uses the name the player's game sends when they join and passes it to the bot, so a rename shows at the next join. The old name is kept with their record.
+* **The bot no longer contacts steamcommunity.com either.** With 3.0.2 only the plugin had stopped.
+
 ## [3.0.2] 2026-12-24
 
 * **The plugin no longer contacts steamcommunity.com.** It used to look a player's name up there when the game had no name for them. It now shows the bot's last known name for them, or the name their own game reports.

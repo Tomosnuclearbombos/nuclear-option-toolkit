@@ -12,7 +12,7 @@ using UnityEngine.LowLevel;
 
 namespace NukeStats
 {
-    // 1.9.2 (owner 2026-10-12: "that way forward is perfect"): three switches from the 10-12 test-server work, all off by
+    // 1.9.2 (owner request): three switches from the 10-12 test-server work, all off by
     // default so nothing changes until one is switched on (live, no restart; the hooks go in once a mission has run 1 s).
     //  - Perf.SkipVisualEffects: work only a screen would show. Wing vapour (VaporEffect, off), the PropFan propeller spin
     //    (its Update only animates; its FixedUpdate keeps the physics) and the smoke trail emitter (TrailEmitter). Checked
@@ -207,8 +207,8 @@ namespace NukeStats
         }
 
         // ---------------------------------------------------------------- server particles
-        // 2026-10-15 (owner: "Particle clean up sure"): the scene search for particle systems ran every 2 s and its lists
-        // were never pruned. In Rising Tsunami on 10-14 one search took ~3 ms at the start and ~14 ms by the end (it
+        // 2026-10-15 (owner request): the scene search for particle systems ran every 2 s and its lists
+        // were never pruned. In a large mission on 10-14 one search took ~3 ms at the start and ~14 ms by the end (it
         // allocated a fresh array of every system each time), and the lists held 12,627 flare/chaff ids and tens of
         // thousands of systems, most long destroyed (the old clean-up only ran above 20,000 and then ran on every search).
         // Now: one search every 10 s, so a new effect is handled within 10 s; a system seen before costs one lookup by id;
@@ -342,10 +342,10 @@ namespace NukeStats
         }
 
         // ---- switching off what nobody sees (2026-10-15, owner: "Yes try that again")
-        // Why zeroing alone still cost ~60 ms/s on S2: Unity's particle update (PreLateUpdate.ParticleSystemBeginUpdateAll
+        // Why zeroing alone still cost ~60 ms/s on a live server: Unity's particle update (PreLateUpdate.ParticleSystemBeginUpdateAll
         // and PostLateUpdate.ParticleSystemEndUpdateAll) costs for every particle system on an active object each frame,
         // playing or not, with or without particles (stopping the playing ones saved 28%, switching off the objects 61%,
-        // most of them stopped muzzle flashes and launch smoke). Test server, Rising Tsunami, BeginUpdateAll in 10 s windows
+        // most of them stopped muzzle flashes and launch smoke). Test server, a large mission, BeginUpdateAll in 10 s windows
         // switched round for 13 minutes (lab 2): only zeroed 38.9 ms/s; Stop() on the playing loops 27.9 (the game plays
         // many again at once: jet nozzles, ship wakes and props check isPlaying several times a second); renderer off
         // 38.7; switching off the objects that hold only particle systems 15.2 (EndUpdateAll 7.5 -> 4.4); both 13.7.

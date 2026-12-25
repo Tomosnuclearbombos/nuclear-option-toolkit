@@ -263,7 +263,7 @@ is unknown instead of guessing.
 
 ## Client mods
 
-[PTA Optimisation and Fixes Pack](https://github.com/Tomosnuclearbombos/pta-optimisation-and-fixes-pack) is a fork of NO Optimisation for Nuclear Option 0.35 with SoundLimit built in. [SoundLimit](https://github.com/Tomosnuclearbombos/nuclear-option-soundlimit) is also on its own.
+[PTA Optimisation and Fixes Pack](https://github.com/Tomosnuclearbombos/pta-optimisation-and-fixes-pack) is a performance mod for Nuclear Option 0.35 with SoundLimit built in. [SoundLimit](https://github.com/Tomosnuclearbombos/nuclear-option-soundlimit) is also on its own.
 
 ## Discord
 

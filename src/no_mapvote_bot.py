@@ -39,7 +39,6 @@ import re
 import shlex
 import shutil
 import socket
-import html as _html
 import subprocess
 import sys
 import threading
@@ -125,7 +124,7 @@ PVP_MISSIONS = [
 
 
 
-# Stock CO-OP missions (Tomo 2026-07-02 + wiki). The game ships co-op faction variants of the
+# Stock CO-OP missions (2026-07-02 + wiki). The game ships co-op faction variants of the
 # big ops as their own missions — "<Op> Co-op as BDF/PALA" — and custom User missions are
 # weather/time EDITS of these (name + " - Dawn" etc.), so the bare names here are BUILT-IN and
 # must never be confused with the User variants. Breakout is a CO-OP mission (wiki: "Challenging
@@ -189,9 +188,9 @@ PVP_OPTIONS = [
 # PvP FAMILIES. A family is a base mode plus its time-of-day variants ("Escalation - Dawn",
 # "Escalation - Night", ...). pvp_mode "family" round-robins the slots across the families and draws
 # a DIFFERENT member for each, so two Escalation slots are two different times of day, never a repeat.
-# SPLIT 2026-08-22 (owner, the S1 PvP ballot): Carrier Duel and Domination each get their OWN family
+# SPLIT 2026-08-22 (owner, the live server PvP ballot): Carrier Duel and Domination each get their OWN family
 # now - with pvp_count=6 the round-robin yields exactly 2 Escalation + 2 Terminal Control +
-# 1 Carrier Duel + 1 Domination. (The old shared "Carrier / Domination" bucket was the 07-31 S2
+# 1 Carrier Duel + 1 Domination. (The old shared "Carrier / Domination" bucket was the 07-31 live server
 # layout and could produce 2 Carrier + 0 Domination.)
 PVP_FAMILY_ORDER = ("Escalation", "Terminal Control", "Carrier Duel", "Domination")
 PVP_FAMILY_BASES = {
@@ -298,7 +297,7 @@ PLUGIN_RANK_PUSH_INTERVAL = 120   # how often to push the chat-rank file to the 
 # RANKS from it at startup (fail-open to this empty DEFAULT).
 RANKS = []
 DEFAULT_RANKS           = list(RANKS)
-# Multi-color Tomo format: white header/arrow, old ladder colour on name+old abbr,
+# Multi-color the owner format: white header/arrow, old ladder colour on name+old abbr,
 # new colour on "Full Rank - ABBR". Example: ** RANK UP ** Dez Tag OFFCDT → Pilot Officer - PLTOFF
 # Placeholders: {name} {rank} {abbr} {color} {old_abbr} {old_color}. Prestige public announce unchanged.
 # 1.3.15: second person, because the line is delivered privately to the player who ranked up.
@@ -341,7 +340,7 @@ WELCOME_MAX_ATTEMPTS = 3     # give up after this many relay failures for one pl
 EOM_PRESENCE_WINDOW_S = 300.0
 WELCOME_DRAIN_PER_TICK = 3   # cap the blocking relay round-trips one loop pass may spend on welcomes
 WELCOME_DELAY   = 5.0        # seconds to wait after first-seen before welcoming (let their client load)
-WELCOME_FALLBACK_NAME = "Pilot"   # display-only stand-in when Steam will never name a player (see _persona_failed)
+WELCOME_FALLBACK_NAME = "Pilot"   # display-only stand-in when Steam will never name a player (their game never sent one)
 ADMIN_SIDS      = set(os.environ.get("NO_ADMIN_SIDS", "").split()) or set(_TK_CFG.get("server", {}).get("admin_sids") or _TK_CFG.get("admin_sids") or []) or {"76500000000000000"}   # NO_ADMIN_SIDS env -> config -> placeholder (matches no real SteamID)
 
 # Per-match tracking: a match_history.json (one record per match: mission, result,
@@ -453,7 +452,7 @@ STATS_META         = {}      # steamid -> {"name","faction","rank","teamkills"} 
 # Live samples: PALA #FFB800 / BDF #A76BFF.
 FACTION_COLOURS    = {"pala": "#FFB800", "bdf": "#A76BFF"}
 # ChatNameColour (= GetTextColor allChat) — muted join paint.
-# Live samples from console joins (S2): PALA #FFDC80 / BDF #D3B5FF.
+# Live samples from console joins (live server): PALA #FFDC80 / BDF #D3B5FF.
 CHAT_FACTION_COLOURS = {"pala": "#FFDC80", "bdf": "#D3B5FF"}
 FACTION_COLOURS_FILE = os.path.join(_BASE_DIR, "faction_colours.json")
 
@@ -679,7 +678,7 @@ ENT_TS             = 0.0      # when ENT was last updated (stale => omit from st
 # webcc settings menu: live plugin config snapshot (from the plugin's [NOSTATS] {"t":"cfg"} line)
 PLUGIN_CFG         = {}       # "Section.Key" -> current value, reported live by the plugin
 PLUGIN_CFG_TS      = 0.0      # when PLUGIN_CFG was last refreshed
-# Last-known plugin cfg PERSISTED across bot restarts (Tomo 2026-07-05: the settings menu used to show
+# Last-known plugin cfg PERSISTED across bot restarts (2026-07-05: the settings menu used to show
 # catalogue DEFAULTS after a bot restart until the next cfg frame arrived - real values "ticked over"
 # seconds later). On start we (1) preload this cache so the webcc shows the real last-known values
 # immediately, and (2) drop a dumpcfg plugin_cmd so a FRESH frame re-confirms within seconds (the
@@ -834,7 +833,7 @@ def _plain(text):
 # ── Font-safe chat ──────────────────────────────────────────────────────────────
 # The in-game TMP font has no glyph for several typographic characters we like to
 # write in source (arrows, en/em dashes, the middle dot, ellipsis, math signs):
-# the client draws a white square instead. Tomo saw squares on the rank-up arrow
+# the client draws a white square instead. the owner saw squares on the rank-up arrow
 # (2026-07-27) and on the awards middle-dot separator. Swap them for ASCII at the
 # DELIVERY choke-points (RemoteCommand.send + _drop_plugin_cmd) so no template --
 # stored, default or future -- and no whisper/broadcast path can put squares in
@@ -948,7 +947,7 @@ STALE_RELAY_S        = 30.0       # relay silent this long -> roster/headcount i
 _RELAY_LAST_OK       = [time.time()]   # last positive get-player-list reply (roster poll stamps it)
 _CONSOLE_MIRROR_MAX  = 12_000_000 # bytes; past this the mirror is cut back to the newest _MIRROR_KEEP_BYTES
 _MIRROR_KEEP         = 3000       # (1.9.4: no longer used - the trim keeps bytes, not a line count)
-_MIRROR_KEEP_BYTES   = 8_000_000  # 1.9.4 (owner: "extend the history ... a lot longer"): was 2 MB / 3000 lines
+_MIRROR_KEEP_BYTES   = 8_000_000  # 1.9.4 (owner request): was 2 MB / 3000 lines
 _ACTIVITY_MAX        = 12_000_000 # 1.9.4: activity.log past this is cut back to the newest _ACTIVITY_KEEP
 _ACTIVITY_KEEP       = 9_000_000  # ~100,000 lines, about a month on the busier server (was 1.5 MB / 5000 lines)
 ROSTER_BY_SID        = {}         # sid -> last get-player-list entry (faction for the table)
@@ -1409,7 +1408,7 @@ class RemoteCommand:
 
     # convenience wrappers
     def say(self, message):
-        # Font-safe chat (Tomo 2026-07-27): the game font renders U+2192, U+00B7 and
+        # Font-safe chat (2026-07-27): the game font renders U+2192, U+00B7 and
         # friends as squares. send() re-applies both guards for every OTHER chat path
         # (whisper / broadcast / webcc Say); do it here too so the [BOT] activity line
         # below logs exactly the text players saw.
@@ -1885,7 +1884,7 @@ _VOTEMAP_DEFAULTS = {
                                  # played once (the cycle then restarts, still barring a back-to-back).
     "avoid_recent":      0,          # don't re-offer the last N winning maps (0 = off; only the exact-ballot
                                      # anti-repeat applies). Guaranteed missions are exempt.
-    "force_pvp_enabled": True,       # high-pop override: force a PvP-heavy ballot (Tomo wants this ON)
+    "force_pvp_enabled": True,       # high-pop override: force a PvP-heavy ballot (the owner wants this ON)
     "force_pvp_players": 24,         # ... once at least this many players are online
     "force_pvp_coop":    0,          # co-op maps while forcing (0 = PvP-only)
     "force_pvp_pvp":     6,          # PvP modes while forcing (capped by how many are enabled)
@@ -1899,7 +1898,7 @@ _VOTEMAP_DEFAULTS = {
                                      # shows the mission once, round 2 offers it and its variants. A mission with
                                      # no variants skips round 2
     "family_minutes":    {},         # owner 2026-09-05: per-FAMILY match length by name prefix, e.g.
-                                     # {"OP Rising Tsunami Extended": 240}; wins over coop/builtin_minutes
+                                     # {"My Long Mission": 240}; wins over coop/builtin_minutes
     "boot_map":          "",         # FIX 4: mission NAME the server rotates to on (re)start / when a vote makes
                                      # no pick. "" = leave the next mission to the server's own rotation (default).
     # NB: the vote-TIMING knobs (MAP_VOTE_DURATION / POST_VOTE_MAP_CHANGE_DELAY) are deliberately NOT here —
@@ -2159,7 +2158,7 @@ def mission_max_time(name):
     _cfg = _votemap_cfg()
     mins = _cfg.get("builtin_minutes" if is_builtin else "coop_minutes")
     # owner 2026-09-05: a per-FAMILY override by name prefix (votemap_config "family_minutes", e.g.
-    # {"OP Rising Tsunami Extended": 240}). Set in the PvE server's config only; the PvP server's
+    # {"My Long Mission": 240}). Set in the PvE server's config only; the PvP server's
     # config has no entry, so the same code changes nothing there.
     for _pref, _m in (_cfg.get("family_minutes") or {}).items():
         if _pref and str(name or "").startswith(_pref):
@@ -2460,7 +2459,7 @@ def load_rank_ladder():
         rows, tmpl, ptmpl, _ = _rank_ladder_validate(data.get("ranks"), data.get("rankup_template"),
                                                       data.get("prestige_template"))  # missing key -> default (fail-open)
         RANKS = rows
-        # One-shot migrate pre-multi-color default so live installs pick up Tomo's format without a manual Ranks save.
+        # One-shot migrate pre-multi-color default so live installs pick up the owner's format without a manual Ranks save.
         if tmpl in _LEGACY_RANKUP_TEMPLATES:
             tmpl = DEFAULT_RANKUP_TEMPLATE
             save_rank_ladder(rows, tmpl, ptmpl)
@@ -5186,13 +5185,12 @@ def apply_pending_adjust():
 def save_ranks():
     # NAME-INTEGRITY BACKSTOP (2026-07-27): whatever path wrote it, an "ID: <steam64>"
     # sentinel must never persist as a player's name - normalise to the bare sid (the
-    # renderers treat that as unnamed) and queue a Steam lookup to fill the real name.
+    # renderers treat that as unnamed); the player's game sends the real one at their next join.
     try:
         for _sid, _rec in RANK_DATA.items():
             _n = str((_rec or {}).get("name") or "").strip()
             if _ID_SENTINEL_RE.match(_n):
                 _rec["name"] = _sid
-                maybe_fetch_persona(_sid)
     except Exception:                                  # noqa: BLE001 - backstop must never block a save
         pass
     tmp = None
@@ -5551,7 +5549,7 @@ def _known_name(sid):
 
 def chat_name_safe(text):
     """Scrub placeholder player names out of one outgoing in-game chat line.
-      'ID: <steam64>'  -> the real name if we know it, else CHAT_UNKNOWN_NAME (+ queue a lookup)
+      'ID: <steam64>'  -> the real name if we know it, else CHAT_UNKNOWN_NAME 
       bare <steam64>   -> the real name if we know it, else left alone (it is the only id we have)
     Never raises: on any error the original text is delivered unchanged (fail-open)."""
     try:
@@ -5562,13 +5560,7 @@ def chat_name_safe(text):
         def _sentinel(m):
             sid = m.group(1)
             good = _known_name(sid)
-            if good:
-                return good
-            try:
-                maybe_fetch_persona(sid)               # can't name them -> ask Steam now
-            except Exception:                          # noqa: BLE001 - chat must never raise
-                pass
-            return CHAT_UNKNOWN_NAME
+            return good or CHAT_UNKNOWN_NAME
 
         def _bare(m):
             return _known_name(m.group(1)) or m.group(1)
@@ -5578,171 +5570,38 @@ def chat_name_safe(text):
         return str(text)
 
 
-# STEAM NAME LOOKUP (Tomo 2026-07-27): "how do players know what the names are? do the exact
-# same thing." Game clients resolve names from Steam themselves; when the SERVER's own async
-# resolution stalls (some accounts never resolve server-side post-update), the bot asks Steam
-# directly via the public-profile XML (no API key) the moment it sees a player it can't name.
-# The fetched name lands in ranks.json + PLAYER_NAMES and re-pushes plugin_ranks.txt, so the
-# plugin's LastKnownName fallback replaces the "ID: <steam64>" placeholder within seconds of
-# the join instead of never.
-_PERSONA_RESULTS = []          # worker threads append (sid, name); main loop consumes
-_PERSONA_TRIED = {}            # sid -> monotonic ts of last attempt (600s retry cooldown)
-_PERSONA_FAILS = {}            # sid -> consecutive failed lookups (bounds the fast-retry loop)
-_PERSONA_MAX_TRIES = 3         # after this many misses: stop the ~60s retry AND welcome anyway
-_PERSONA_NAME_RE = re.compile(r"<steamID><!\[CDATA\[(.*?)\]\]></steamID>", re.S)
-
-
-# Anchored to _BASE_DIR like every other bot-owned file (a cwd-relative path lands wherever the
-# launcher happened to start us) and size-capped: this is a debug trail, not a record we keep.
-_PERSONA_LOG     = os.path.join(_BASE_DIR, "persona_debug.log")
-_PERSONA_LOG_MAX = 512 * 1024      # roll to .1 past this; one previous generation is kept
-
-
-def _persona_log(msg):
-    try:
-        try:
-            if os.path.getsize(_PERSONA_LOG) > _PERSONA_LOG_MAX:
-                os.replace(_PERSONA_LOG, _PERSONA_LOG + ".1")
-        except OSError:
-            pass
-        with open(_PERSONA_LOG, "a", encoding="utf-8") as f:
-            f.write(time.strftime("%H:%M:%S") + "  " + str(msg) + chr(10))
-    except OSError:
-        pass
-
-
-def _persona_failed(sid):
-    """Record a failed lookup. The first few misses retry fast (~60s) because the name usually
-    lands on the 2nd/3rd try; after _PERSONA_MAX_TRIES the profile is almost certainly
-    unresolvable (deleted / limited account with no community profile) so we fall back to the
-    normal 600s cooldown. Unbounded ~60s retries burned ~55 Steam lookups an HOUR on one stuck
-    sid (107 in one session, live 2026-07-28) and rate-limited (HTTP 429) the FIRST lookup of
-    players whose names would have resolved - leaving them unnamed and unwelcomed too."""
-    _PERSONA_FAILS[sid] = n = _PERSONA_FAILS.get(sid, 0) + 1
-    if n < _PERSONA_MAX_TRIES:
-        _PERSONA_TRIED[sid] = time.monotonic() - 540   # failed lookup -> retry in ~60s, not 600
-
-
-_PERSONA_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-# g_rgProfileData is the profile page's own JSON blob - the most reliable of the three places the
-# name appears in that HTML, and the only one that is unambiguously the persona (the <title> is
-# "Steam Community :: <name>" but is also "Steam Community :: Error" on a bad fetch).
-_PERSONA_HTML_BLOB = re.compile(r"g_rgProfileData\s*=\s*(\{.*?\});", re.S)
-_PERSONA_HTML_JSON = re.compile(r'"personaname"\s*:\s*"([^"]+)"')
-
-
-def _steam_persona_html(sid):
-    """Fallback name lookup off the ordinary profile PAGE. Returns "" if it can't find one.
-
-    WHY: the ?xml=1 endpoint returns an EMPTY <steamID> for anyone who has never set up a Steam
-    Community profile - it answers 400 bytes ending in "This user has not yet set up their Steam
-    Community profile". Those players still HAVE a persona name; it is simply absent from that feed.
-    The game server's own GetPlayerName() hits the same wall and falls back to "ID: <sid>", so
-    without this the pilot can never be named by anything we control. Measured 2026-08-09: 5 of 787
-    records on S1 and 17 of 2535 on S2 were stuck this way, and every one of them resolved here.
-
-    Deliberately NOT the Steam Web API: that needs an API key, and this needs nothing. The cost is
-    one ~30KB GET instead of 400B, paid only for the ~0.7% of lookups the cheap endpoint failed."""
-    try:
-        req = urllib.request.Request("https://steamcommunity.com/profiles/%s" % sid,
-                                     headers=_PERSONA_UA)
-        html = urllib.request.urlopen(req, timeout=10).read().decode("utf-8", "replace")
-    except Exception as e:                         # noqa: BLE001 - still best-effort
-        _persona_log(f"...{sid[-4:]} html FAIL {type(e).__name__}: {e}")
-        return ""
-    m = _PERSONA_HTML_BLOB.search(html)
-    if m:
-        try:
-            nm = str(json.loads(m.group(1)).get("personaname") or "").strip()
-            if nm:
-                return nm
-        except (ValueError, TypeError):
-            pass                                   # fall through to the looser match
-    m = _PERSONA_HTML_JSON.search(html)
-    if m:
-        # JSON string escapes (é, \") survive the regex - decode them rather than storing raw
-        try:
-            return str(json.loads('"' + m.group(1) + '"')).strip()
-        except ValueError:
-            return m.group(1).strip()
-    _persona_log(f"...{sid[-4:]} html had no persona either ({len(html)}B)")
-    return ""
-
-
-def _steam_persona_worker(sid):
-    try:
-        xml = urllib.request.urlopen(
-            "https://steamcommunity.com/profiles/%s/?xml=1" % sid, timeout=8
-        ).read().decode("utf-8", "replace")
-        m = _PERSONA_NAME_RE.search(xml)
-        # the XML CDATA carries HTML entities (&lt; &amp; ...) - unescape or names like
-        # "XiJinPing<3" get stored as "XiJinPing&lt;3" and never self-heal
-        name = _html.unescape(m.group(1).strip()) if m else ""
-        if not name:
-            # empty CDATA = profile never set up; the HTML page still knows them
-            _persona_log(f"...{sid[-4:]} no persona in XML ({len(xml)}B) - trying the profile page")
-            name = _steam_persona_html(sid)
-        if name:
-            _PERSONA_RESULTS.append((sid, name))   # list.append is GIL-atomic
-            _PERSONA_FAILS.pop(sid, None)
-            _persona_log(f"...{sid[-4:]} fetched OK")
-        else:
-            _persona_failed(sid)
-    except Exception as e:                         # noqa: BLE001 - lookup is best-effort
-        _persona_log(f"...{sid[-4:]} FAIL {type(e).__name__}: {e}")
-        _persona_failed(sid)
-
-
-def maybe_fetch_persona(sid):
-    """Kick off a background Steam name lookup for a player we can't name yet. Cheap to call
-    anywhere a nameless sid is seen; dedupes + cools down internally, never blocks the loop."""
+# NAMES FROM THE PLAYER'S OWN GAME. The plugin sends {"t":"name"} with the Steam name the player's game gave the server when
+# it connected. It is stored at every join, so a rename shows straight away. The bot does not ask Steam for names. A replaced
+# name is kept in rec["lastName"]. Any other name in a frame only fills a placeholder.
+def note_game_name(sid, name):
+    """Store the name a player's own game sent. Returns True when the stored name changed."""
     sid = str(sid or "")
     if len(sid) != 17 or not sid.isdigit():
-        return
-    known = str((RANK_DATA.get(sid) or {}).get("name") or "").strip()
-    if known and known != sid and not _ID_SENTINEL_RE.match(known):
-        return                                     # already properly named
-    now = time.monotonic()
-    if now - _PERSONA_TRIED.get(sid, -1e9) < 600:
-        return
-    _PERSONA_TRIED[sid] = now
-    _persona_log(f"...{sid[-4:]} fetch queued")
-    threading.Thread(target=_steam_persona_worker, args=(sid,), daemon=True).start()
-
-
-def pump_persona_results():
-    """Main-loop consumer: apply fetched names and trigger a rank-file push so the plugin's
-    name fallback updates in the same loop. Returns True if anything was applied."""
-    applied = False
-    while _PERSONA_RESULTS:
-        sid, name = _PERSONA_RESULTS.pop()
-        good = _storable_name(sid, name)
-        if not good:
-            continue
-        rec = RANK_DATA.get(sid)
-        if rec is None:
-            rec = RANK_DATA[sid] = {"name": good, "points": 0.0}
-        else:
-            cn = str(rec.get("name") or "").strip()
-            if cn and cn != sid and not _ID_SENTINEL_RE.match(cn):
-                continue                           # a real name arrived some other way - keep it
-            rec["name"] = good
-        PLAYER_NAMES[sid] = good
-        applied = True
-        if sid in _PENDING_JOINS:                  # its join line was held for this name
-            pump_join_lines()
-        activity(f"Steam lookup named a placeholder player: {good}", "NAME")
-        print(f"[persona] ...{sid[-4:]} -> {good}")
-    if applied:
-        save_ranks()
-        _RANK_PUSH_FLAG[0] = True
-    return applied
+        return False
+    good = _storable_name(sid, re.sub(r"[\x00-\x1f\x7f]", " ", str(name or ""))[:64])
+    if not good:
+        return False
+    PLAYER_NAMES[sid] = good
+    rec = RANK_DATA.get(sid)
+    if rec is None:
+        RANK_DATA[sid] = {"name": good, "points": 0.0}
+    else:
+        old = str(rec.get("name") or "").strip()
+        if old == good:
+            return False
+        if _storable_name(sid, old):
+            rec["lastName"] = old
+            activity(f"Name changed: {old} is now {good}", "NAME")
+        rec["name"] = good
+    save_ranks()
+    _RANK_PUSH_FLAG[0] = True
+    return True
 
 
 def display_name(sid, raw=None):
     """Name safe to SHOW a player. Never renders the 'ID: <steam64>' placeholder or a bare
     SteamID: falls back through the layers that might know a real name, then to a neutral
-    stand-in, and kicks a Steam lookup so the next line can use the real one."""
+    stand-in."""
     sid = str(sid or "")
     good = _storable_name(sid, raw)
     if good:
@@ -5751,13 +5610,11 @@ def display_name(sid, raw=None):
         good = _storable_name(sid, cand)
         if good:
             return good
-    if sid:
-        maybe_fetch_persona(sid)
     return WELCOME_FALLBACK_NAME
 
 
 # Rank-funds announces are frequently the FIRST sighting of a player, so the name often
-# lands a fraction of a second later (see persona_debug.log: queued + fetched OK in the same
+# lands a fraction of a second later (the name from their game follows the join by a few
 # second). Printing the stand-in immediately is what produced "Pilot: +120 funds ...". Hold
 # the line for a moment and re-resolve at send time; only fall back if it truly never comes.
 _PENDING_FUNDS = []                 # [{sid, funds, rank, at}]
@@ -5799,10 +5656,8 @@ def award_points(steamid, name, n):
     """Add n points to a player; return (old_rank_idx, new_rank_idx, new_points)."""
     sid = str(steamid)
     good = _storable_name(sid, name)
-    if good is None:
-        maybe_fetch_persona(sid)                   # server can't name them -> ask Steam directly
     rec = RANK_DATA.setdefault(sid, {"name": good or sid, "points": 0})
-    if good:
+    if good and not _storable_name(sid, rec.get("name")):   # fills a placeholder only; renames come through note_game_name
         rec["name"] = good
     old_idx = rank_index_for(rec.get("points", 0))
     rec["points"] = max(0.0, round(rec.get("points", 0) + n, 1))   # one decimal (real score is fractional); never negative
@@ -5964,8 +5819,6 @@ def ensure_player(steamid, name):
     if not sid:
         return False
     good = _storable_name(sid, name)
-    if good is None:
-        maybe_fetch_persona(sid)                   # server can't name them -> ask Steam directly
     rec = RANK_DATA.get(sid)
     if rec is None:
         RANK_DATA[sid] = {"name": good or sid, "points": 0.0}
@@ -6191,7 +6044,7 @@ def recent_ledger_for(sid, n=4):
 
 
 JOIN_LOGGED = set()          # sids whose [JOIN] feed line has been written (or is held) this session
-# A first-time player is usually not nameable at the first roster sighting: the Steam lookup lands about a second
+# A first-time player is usually not nameable at the first roster sighting: the name from their game lands a few seconds
 # later, so writing the line at once logged "Pilot joined (OFFCDT, 0 pts)" (owner 2026-10-05). Held like the
 # rank-funds lines: written when the name resolves, at FUNDS_NAME_GRACE at the latest, or when the player leaves.
 _PENDING_JOINS = {}          # sid -> {"at": monotonic, "online": roster count at the join}
@@ -6221,7 +6074,6 @@ def log_join_line(sid):
             return
         JOIN_LOGGED.add(sid)
         if not _known_name(sid):
-            display_name(sid)                        # starts the Steam lookup
             _PENDING_JOINS[sid] = {"at": time.monotonic(), "online": len(ROSTER_BY_SID)}
             return
         _write_join_line(sid, len(ROSTER_BY_SID))
@@ -6280,7 +6132,7 @@ def say_welcome(rc, sid, name):
     # NOT marked WELCOMED yet - see the return paths below. Marking here meant a greeting lost to a
     # relay outage was gone for the whole session (the drain has already popped the queue entry).
     # the neutral stand-in is for the chat line only - storing it would overwrite the sid
-    # placeholder in ranks.json and permanently stop the Steam lookup from self-healing
+    # placeholder in ranks.json
     if ensure_player(sid, None if name == WELCOME_FALLBACK_NAME else name):
         save_ranks()
     # TWO different numbers here, on purpose (owner's call, 2026-08-05):
@@ -6399,6 +6251,9 @@ def handle_stats_line(rc, obj):
         if n > 0:
             print(f"[ailimit] cull n={n}; ranks score-banking muted 8s")
         return
+    if t == "name":                              # 12-25: the name the player's own game sent when it connected
+        note_game_name(obj.get("id"), obj.get("n"))
+        return
     if t == "faction_colours":
         apply_faction_colours(obj)
         return
@@ -6413,8 +6268,6 @@ def handle_stats_line(rc, obj):
             _g = _storable_name(sid, obj["n"])
             if _g:
                 PLAYER_NAMES[sid] = _g
-            else:
-                maybe_fetch_persona(sid)
         _CHAT_FRAME_SEEN[0] = True      # plugin emits chat itself now -> retire the log tail
         msg = (obj.get("msg") or "").strip()
         if LOG_CONVERSATION and msg and not chat_seen_recently(sid, msg):
@@ -6429,7 +6282,7 @@ def handle_stats_line(rc, obj):
         if isinstance(v, dict):
             PLUGIN_CFG = {str(k): v[k] for k in v}
             PLUGIN_CFG_TS = time.time()
-            save_plugin_cfg_cache()               # persist so a bot restart never shows defaults (Tomo 2026-07-05)
+            save_plugin_cfg_cache()               # persist so a bot restart never shows defaults (2026-07-05)
         return
     if t == "report":
         # anti-grief: the plugin auto-kicked/flagged a single connection. Sources since NukeStats 1.2.4:
@@ -6461,7 +6314,7 @@ def handle_stats_line(rc, obj):
             _queue_session_unkick(rid, nm)
         return
     if t == "limbo":
-        # LIMBO watch retired 2026-08-15 (owner: "not needed") - the bot no longer logs these.
+        # LIMBO watch retired 2026-08-15 (owner request) - the bot no longer logs these.
         # The 1.2.1 rejoin-limbo watchdog itself lives PLUGIN-side (NukeStatsPlugin.cs): it still
         # emits these frames and still auto-releases wedged sessions with a clean transport close.
         # The frame MUST still be swallowed here: it carries "id"/"n", so falling through would
@@ -6592,7 +6445,7 @@ def handle_stats_line(rc, obj):
                "munition": munition,
                "nc": nc, "dmg": dmg, "count": count, "rate": 0, "action": action,
                "ts": (pts if pts > 1e9 else time.time()), "banned": (action == "ban")}
-        # 0.9.43 (Tomo's spec): the plugin now lists every unit that died in the same blast window
+        # 0.9.43 (the owner's spec): the plugin now lists every unit that died in the same blast window
         # [{n: name, f: 'e'|'f', d: dmg}, ...] so the Moderation detail can show the full picture.
         # Old plugins simply don't send it; old bots ignored it — both directions stay compatible.
         units = obj.get("units")
@@ -6818,7 +6671,6 @@ def handle_stats_line(rc, obj):
                 tmpl = sysmsg_text("rankfunds", _SYSMSG_RANKFUNDS_DEFAULT)
                 rc.say(_render_template(tmpl, funds=funds_str, rank=rank_n, name=nm))   # reuse the {ph} filler + sanitiser
         else:
-            maybe_fetch_persona(sid)
             queue_funds_announce(sid, funds, rank_n)
         return
     if t == "kill":
@@ -6992,8 +6844,6 @@ def handle_stats_line(rc, obj):
     _g = _storable_name(sid, name)
     if _g:
         PLAYER_NAMES[sid] = _g
-    else:
-        maybe_fetch_persona(sid)
     try:
         s = float(obj.get("s", 0))
     except (TypeError, ValueError):
@@ -7177,7 +7027,7 @@ def _buffer_eom_award(sid, name, reason, pts=0):
 
 
 def flush_eom_award_announce(rc):
-    """Tomo's match-end format (2026-07-28): name ONLY the top 3 (with their points), then a
+    """the owner's match-end format (2026-07-28): name ONLY the top 3 (with their points), then a
     separate team line stating what winners/losers get - never a per-player winner list."""
     wins = list(_EOM_AWARD_BUF["wins"])
     places = dict(_EOM_AWARD_BUF["places"])
@@ -8716,7 +8566,7 @@ def main():
     else:
         console = SFTPConsoleSource(SFTP_HOST, SFTP_PORT, SFTP_USER, SFTP_PASS, SFTP_LOG_PATH)
 
-    # Settings-menu accuracy across restarts (Tomo 2026-07-05): seed the last-known plugin cfg from
+    # Settings-menu accuracy across restarts (2026-07-05): seed the last-known plugin cfg from
     # disk so the webcc never flashes catalogue defaults. A fresh dumpcfg is requested ~10s into the
     # main loop (NOT here): the reply frame arrives via the console tail, which only attaches seconds
     # after startup and seeks to end-of-file - a request dropped now would be answered before we're
@@ -8904,7 +8754,7 @@ def main():
                 _dl, nm_w = entry[0], entry[1]
                 tries = entry[2] if len(entry) > 2 else 0
                 if sid_w in ROSTER_BY_SID and sid_w not in WELCOMED:
-                    # re-resolve at SEND time: the Steam persona often lands during the
+                    # re-resolve at SEND time: the name often lands during the
                     # ~5s welcome delay - never announce a sid/'ID: ...' placeholder when
                     # a real name is available now. Falls back to the queued name.
                     nm_now = (_storable_name(sid_w, PLAYER_NAMES.get(sid_w))
@@ -9270,7 +9120,7 @@ def main():
                     n = max(len(players), 1)
                     # get-player-list stopped returning displayName after the 2026-07-27 update, so this
                     # resolved to the literal "None" and announced 'None wants to change the map!'.
-                    # Use the ladder the rest of the file uses - Steam persona pump + plugin telemetry.
+                    # Use the ladder the rest of the file uses - plugin telemetry.
                     caller = display_name(steamid, None) or "A player"
                     activity(f"{caller} called a map-change vote", "VOTE")
                     if n <= 1:
@@ -9362,18 +9212,10 @@ def main():
                     good_p = _storable_name(sid_p, nm_p)
                     if good_p:
                         PLAYER_NAMES[sid_p] = good_p
-                    else:
-                        # POST-2026-07-27: get-player-list returns ONLY {steamId, faction} - the
-                        # game stopped sending displayName with the name-system rewrite. This whole
-                        # block used to hang off `if sid_p and nm_p`, so with no displayName NOTHING
-                        # ran: no Steam lookup, no record, no welcome. Returning players still looked
-                        # fine (their name was already in ranks.json), which is why it read as
-                        # "brand new players are invisible". The SteamID alone is enough to name
-                        # them, so ask regardless.
-                        if not _storable_name(sid_p, PLAYER_NAMES.get(sid_p)) and                            not _storable_name(sid_p, (RANK_DATA.get(sid_p) or {}).get("name")):
-                            maybe_fetch_persona(sid_p)
+                    # get-player-list returns ONLY {steamId, faction} since 2026-07-27; the name comes from the
+                    # player's own game through the plugin (note_game_name).
                     # record everyone seen online at rank 0, even if they never score and even
-                    # when we cannot name them yet (the persona pump fills the name in later)
+                    # when we cannot name them yet (the name frame fills it in)
                     if ensure_player(sid_p, good_p):
                         roster_changed = True
                 if roster_changed:
@@ -9424,15 +9266,14 @@ def main():
                             continue
                         # placeholder names (bare sid / 'ID: ...') do NOT count as known:
                         # leave the sid unqueued so a later 5s poll welcomes them once the
-                        # real name syncs (persona fetch is already in flight for them).
+                        # real name arrives from their game.
                         nm_j = (_storable_name(sid_j, PLAYER_NAMES.get(sid_j))
                                 or _storable_name(sid_j, RANK_DATA.get(sid_j, {}).get("name")))
-                        # ...but a name that will NEVER resolve (deleted / limited Steam account:
-                        # Steam's profile XML 404s for them) must not mean NEVER welcomed. Once
-                        # the bounded Steam retry has given up, welcome them under a neutral
-                        # label; the drain still re-resolves at send time, so a late real name
-                        # wins. WELCOME_FALLBACK_NAME is display-only - never stored as a name.
-                        if not nm_j and _PERSONA_FAILS.get(sid_j, 0) >= _PERSONA_MAX_TRIES:
+                        # ...but a player whose game never sends a name must not mean NEVER welcomed: once the
+                        # held join line has given up waiting (FUNDS_NAME_GRACE), welcome them under a neutral
+                        # label; the drain still re-resolves at send time, so a late real name wins.
+                        # WELCOME_FALLBACK_NAME is display-only - never stored as a name.
+                        if not nm_j and sid_j in JOIN_LOGGED and sid_j not in _PENDING_JOINS:
                             nm_j = WELCOME_FALLBACK_NAME
                         if nm_j:
                             queue_welcome(sid_j, nm_j)   # delayed ~5s; sent from the loop drain
@@ -9534,7 +9375,6 @@ def main():
         # keep the plugin's chat-rank lookup fresh (only needed when the plugin runs)
         pump_funds_announces(rc)                  # rank-funds lines held until the name resolves
         chat_tail_tick()                          # ordinary chat -> activity feed (plugin log tail)
-        pump_persona_results()                    # apply background Steam name lookups (may set the push flag)
         pump_join_lines()                         # held [JOIN] lines whose name resolved or whose grace expired
         _eom_win_timeout(rc, now)                 # a win frame whose award burst never arrived
 
@@ -9806,7 +9646,7 @@ def test_conn():
     resp = rc.get_mission_time()
     if resp is None:
         print("[test] FAILED - no response. Check RCMD_HOST/RCMD_PORT and that the")
-        print("       TCP port is reachable from this machine (firewall / ask Legion).")
+        print("       TCP port is reachable from this machine (firewall / ask your host).")
     else:
         print(f"[test] OK - got a reply: {resp}")
         cur = find_number(resp, "current")
@@ -12667,24 +12507,24 @@ def match_selftest():
         award_points(sid, nm, pts)
         match_award(sid, nm, fac, pts, reason, kind, local_points(sid))   # ledger balance snapshot = LOCAL (per-server audit)
 
-    print("[matchtest] MATCH 1: Tomo + Shirley capture & win, Jerms only present")
+    print("[matchtest] MATCH 1: Alpha + Bravo capture & win, Charlie only present")
     CURRENT_MISSION = "Escalation BDF - Dawn"
-    for sid, nm in (("1", "Tomo"), ("2", "Shirley")):
+    for sid, nm in (("1", "Alpha"), ("2", "Bravo")):
         _award(sid, nm, "Boscali", 1, "capture: Riven Beach (Boscali)", "capture")
     match_set_result("Victory (Boscali)")
-    for sid, nm in (("1", "Tomo"), ("2", "Shirley")):
+    for sid, nm in (("1", "Alpha"), ("2", "Bravo")):
         _award(sid, nm, "Boscali", 2, "win (Boscali)", "win")
-    match_finalize(rc, [{"steamId": "1", "displayName": "Tomo", "faction": "Boscali"},
-                        {"steamId": "2", "displayName": "Shirley", "faction": "Boscali"},
-                        {"steamId": "3", "displayName": "Jerms", "faction": "Boscali"}])
+    match_finalize(rc, [{"steamId": "1", "displayName": "Alpha", "faction": "Boscali"},
+                        {"steamId": "2", "displayName": "Bravo", "faction": "Boscali"},
+                        {"steamId": "3", "displayName": "Charlie", "faction": "Boscali"}])
     print("[matchtest] finalize again -> must be a no-op:")
     match_finalize(rc, [])
 
-    print("\n[matchtest] MATCH 2: Tomo plays a loss")
+    print("\n[matchtest] MATCH 2: Alpha plays a loss")
     CURRENT_MISSION = "Terminal Control PALA - Day"
-    _award("1", "Tomo", "Primeva", 1, "capture: Feldspar (Primeva)", "capture")
+    _award("1", "Alpha", "Primeva", 1, "capture: Feldspar (Primeva)", "capture")
     match_set_result("Defeat (Boscali won)")
-    match_finalize(rc, [{"steamId": "1", "displayName": "Tomo", "faction": "Primeva"}])
+    match_finalize(rc, [{"steamId": "1", "displayName": "Alpha", "faction": "Primeva"}])
 
     print("\n[matchtest] MATCH 3: Mission complete, players present but NOTHING scored")
     print("            -> must NOT create a phantom record / count a match")
@@ -12700,9 +12540,9 @@ def match_selftest():
 
     print("\n[matchtest] ranks.json totals:", RANK_DATA)
     print("[matchtest] fold_match_stats:", fold_match_stats())
-    print("[matchtest] Tomo detail:", player_match_detail("1"))
-    print("[matchtest] Jerms detail (present, never scored):", player_match_detail("3"))
-    print("[matchtest] Tomo ledger:", recent_ledger_for("1", 9))
+    print("[matchtest] Alpha detail:", player_match_detail("1"))
+    print("[matchtest] Charlie detail (present, never scored):", player_match_detail("3"))
+    print("[matchtest] Alpha ledger:", recent_ledger_for("1", 9))
     # invariant: ledger sum == ranks for a fresh run
     led = {}
     with open(LEDGER_FILE, encoding="utf-8") as f:
@@ -12882,8 +12722,8 @@ if __name__ == "__main__":
         #
         # The ballot is CONFIG-DRIVEN (coop_count / pvp_count / pinned `guaranteed`), so the old
         # hard-coded "exactly 2 Escalation + 2 Terminal Control" invariant no longer describes a
-        # correct ballot - it FAILed on every real install (S1 runs 5 pinned PvP => esc=0/tc=0;
-        # S2 runs 2 pinned co-op => esc=1/tc=1) and even on a stock checkout (Breakout takes a
+        # correct ballot - it FAILed on every real install (live server runs 5 pinned PvP => esc=0/tc=0;
+        # live server runs 2 pinned co-op => esc=1/tc=1) and even on a stock checkout (Breakout takes a
         # co-op slot => tc=1). Assert only what must hold for EVERY configuration and PRINT the
         # family split as information. Likewise the repeat checks: a pinned or fixed-order ballot
         # is meant to repeat, so only the RANDOM co-op fill is held to "must not repeat".

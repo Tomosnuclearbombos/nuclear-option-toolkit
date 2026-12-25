@@ -9,8 +9,8 @@ using UnityEngine;
 
 namespace NukeStats
 {
-    // 2026-10-19 (owner: "yeah just make the list far larger within reason of course"). The game's own limit, found when a
-    // 250 kt GPO-N on Rising Tsunami "did no damage": AA vehicles 95 m from ground zero survived while hangars 600 m away died.
+    // 2026-10-19 (owner request). The game's own limit, found when a
+    // 250 kt GPO-N on a large mission "did no damage": AA vehicles 95 m from ground zero survived while hangars 600 m away died.
     //
     // Shockwave.Start collects everything the blast can touch ONCE, with Physics.OverlapSphereNonAlloc(position,
     // blastRadius * 2, colliderBuffer) and no layer mask. colliderBuffer is a private static Collider[4096] shared by every
