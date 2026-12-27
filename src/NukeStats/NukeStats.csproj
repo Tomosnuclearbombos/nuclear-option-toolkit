@@ -62,6 +62,9 @@
     <Reference Include="UnityEngine.CoreModule">
       <HintPath>libs/UnityEngine.CoreModule.dll</HintPath><Private>false</Private>
     </Reference>
+    <Reference Include="UnityEngine.PhysicsModule">
+      <HintPath>libs/UnityEngine.PhysicsModule.dll</HintPath><Private>false</Private>
+    </Reference>
     <!-- Only needed if you switch to Globals.AuthenticatedPlayers enumeration -->
     <Reference Include="Mirage">
       <HintPath>libs/Mirage.dll</HintPath><Private>false</Private>

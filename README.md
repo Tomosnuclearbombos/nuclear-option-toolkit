@@ -34,6 +34,8 @@ I run two servers on this. This is the public version of it.
   seconds, where the game spawns one. The taxi fixes are based on parts of Appulcake's AI Plane
   Unstuck.
 - **Team balancing**: evens out the PvP sides. Being moved doesn't count as a death or cost points.
+- **Task Board link**: tasks, pings and calls for help from the Task Board mod reach teammates who don't have
+  it, as chat lines, markers or both. Off by default, and each player can turn them off with `/menu`.
 - **Chat messages**: welcome and join lines, messages on a timer, and a `!help` list you write.
 - **Scheduled restarts and plugin updates**, with players warned first.
 - **Mission pool**: turn missions on and off for the vote, add one from Steam Workshop, or upload

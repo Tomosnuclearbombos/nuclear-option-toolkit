@@ -50,7 +50,7 @@ namespace NukeStats
     public class NukeStatsPlugin : BaseUnityPlugin
     {
         public const string Guid = "anz.nukestats";
-        public const string Version = "3.1.1";
+        public const string Version = "3.2.0";
         internal static ManualLogSource Log;
         internal static NukeStatsPlugin Instance;
 
@@ -219,6 +219,8 @@ namespace NukeStats
             PingKick.Initialize(Config);        // 1.9.1: high-ping kicker
             try { ResolveSteamPingAtStart(); } catch (Exception e) { Log?.LogError("[rtt] start lookup: " + e.Message); }   // 2026-10-15: not at the first join
             TkWatch.Initialize(Config);         // 1.9.4: teamkill watch list
+            try { Requests.Initialize(Config); } catch (Exception e) { Log?.LogError("[requests] init: " + e); }   // the server's tasks for the Task Board mod, off by default
+            try { Pings.Initialize(Config); PlayerMenu.Load(); } catch (Exception e) { Log?.LogError("[pings] init: " + e); }   // the link with the Task Board mod, off by default
             try { Points.Initialize(Config); } catch (Exception e) { Log?.LogError("[points] init: " + e); }   // 2.1.0: in-game score changes, off by default (Points.cs); guarded so it can never stop the rest of Awake
             Perf.Initialize(Config);            // 1.9.5: frame timing + job worker count
             SelfTest.Initialize(Config);        // 2026-10-18: the Server Tester's automated test, run on this server (SelfTest.cs)
@@ -849,6 +851,8 @@ namespace NukeStats
                 MaybeSnapshot();
                 Perf.Lap(12);
                 MaybeCleanupPilots();
+                Requests.Tick();                      // the server's tasks ([Requests] Enabled)
+                PingMarkers.Tick();                   // pings as the game's own markers ([Pings] Markers)
                 Points.Tick();                        // 2.1.0: collected pilots returned to a friendly base (1 Hz)
                 AiBuy.Tick();                         // the AI buys planes with its team money ([AiBuy] Enabled)
                 Perf.Lap(13);
@@ -3733,6 +3737,7 @@ namespace NukeStats
         // airborne plane with no admin move). Only the discrete life-END events are emitted here (death
         // is emitted from the kill patch). Ground dismounts, disconnects, match-end and balance/admin
         // moves are all life-NEUTRAL. Also does map-dead unlocks and bail/balance ledger upkeep.
+        static object _lifeMission;                    // the mission of the last scan
         internal static void LifeTick()
         {
             float now = Time.time;
@@ -3740,6 +3745,14 @@ namespace NukeStats
             _nextLifeScan = now + 1f;
             try
             {
+                // At a map change the planes go while their pilots are still listed. No plane lost after the match is over, or in the
+                // first look at another mission, ends a life here; a real shoot-down still does, in the kill patch.
+                object lifeMission = MissionManager.CurrentMission;
+                if (lifeMission == null || !MissionManager.IsRunning || !ReferenceEquals(lifeMission, _lifeMission) || GameManager.gameResolution != GameResolution.Ongoing)
+                {
+                    _lifeMission = lifeMission;
+                    foreach (var kv in _lives) kv.Value.airborne = false;
+                }
                 var seen = new HashSet<string>(StringComparer.Ordinal);   // 1.1.37: sids actually enumerated THIS scan
                 foreach (var p in Humans())
                 {
@@ -7516,6 +7529,7 @@ namespace NukeStats
                 // balance). Admin "!swapteam <player>" / !forceteamswap fall through to the admin gate below.
                 if (cmd == "swapteam" && parts.Length == 1) { Cm = cm; HandlePublicSwap(p); return true; }
 
+                if ((cmd == "menu" || cmd == "m" || cmd == "pref" || cmd == "prefs") && PlayerMenu.Handle(p, parts)) return true;
                 if (cmd == "give" && GiveOn) { Cm = cm; HandleGive(p, parts); return true; }
 
                 // /modkick <player> [reason] kicks until the next match. Moderators and admins; never an admin, a moderator or the host.
@@ -7928,11 +7942,13 @@ namespace NukeStats
             foreach (char c in s) sb.Append(c == '<' || c == '>' || c < 0x20 ? ' ' : c);
             return sb.ToString();
         }
+        // A player's name in a server line: SafeText plus a broken mention, so a name like "[@<steam id>]" can't show as another player.
+        internal static string ChatName(string s) => SafeText(s).Replace("[@", "[ @");
         // For EVIDENCE log lines (rerouted chat): flattens newlines/CR/tabs and every other control
         // char to a space so untrusted text can never forge extra log entries, but deliberately
         // KEEPS '<' and '>' (unlike SafeText) - an attempted "<color=...>" or "</b>" must stay
         // readable in the log, since the markup attempt is itself the evidence. Never throws.
-        static string LogText(string s)
+        internal static string LogText(string s)
         {
             if (string.IsNullOrEmpty(s)) return "";
             var sb = new StringBuilder(s.Length);

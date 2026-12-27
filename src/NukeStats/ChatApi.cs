@@ -167,6 +167,8 @@ namespace NukeStats
             if (now < _nextTags) return;
             _nextTags = now + 5f;
             SyncGive();
+            Pings.Sync();
+            if (SlashCommands == null || SlashCommands.Value) PlayerMenu.Sync(req => Run(req, "menu", false));
             SyncModerators();
             if (RankServerTag == null || !RankServerTag.Value) return;
             try

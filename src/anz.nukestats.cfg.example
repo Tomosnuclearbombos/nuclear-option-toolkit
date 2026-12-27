@@ -199,6 +199,58 @@ PvEPlayers = 12
 PvPPlayers = 14
 
 
+[Pings]
+## The link with the Task Board mod: its players' tasks, requests, calls for help and pings are passed on to teammates who don't have it, as the switches below say. Off: the mod posts its own lines of team chat instead. On its own this changes nothing in chat: turn on Lines of text, Markers or both.
+Enabled = false
+
+## Tell the player's side in a server line, in place of the mod's own team chat. Each player can turn the lines off for themselves with /menu pings|off. Off: players of the mod can still send their own line of team chat, with its TEAM CHAT button.
+Messages = false
+
+## With Lines of text on: a line when somebody sets a task, or joins or escorts a teammate.
+TaskMessages = true
+
+## With Lines of text on: a line when somebody asks for a task, wingmen or an escort.
+RequestMessages = true
+
+## With Lines of text on: a line when somebody calls for help.
+HelpMessages = true
+
+## With Lines of text on: a line when somebody pings a place or a unit.
+PingMessages = true
+
+## Show players without the mod the game's own marker on a pinged enemy and on a pilot who calls for help. Each player can turn them off with /menu markers|off. The Objectives tab gets a line for each of the two, and joining downloads about 100 KB more. Turning it on takes effect from the next mission; turning it off is instant. Buildings that belong to the map can be marked from the second mission on that map.
+Markers = false
+
+## With Markers on: the marker on a pinged enemy. On from the next mission, off at once.
+EnemyMarkers = true
+
+## With Markers on: the marker on a pilot who calls for help. On from the next mission, off at once.
+HelpMarkers = true
+
+## Whether players who never chose get the lines. Anyone who has used /menu pings keeps their choice.
+MessagesDefault = true
+
+## Whether players who never chose see the markers. Anyone who has used /menu markers keeps their choice.
+MarkersDefault = true
+
+## A pilot without the mod pings a target by locking it, unlocking it and locking it again within 3 seconds.
+DoubleLock = true
+
+
+[Requests]
+## The server suggests tasks to each side, from its objectives and from what it can see of the enemy. Players with the Task Board mod find them on its TASKS page, and any number can join the same one. Needs Task Board link: Enable as well.
+Enabled = false
+
+## How many server tasks a side has at once. 0 = none.
+MaxServer = 8
+
+## How often the server looks for something to suggest.
+ScanSeconds = 10
+
+## Enemy vehicles and planes count from this near one of the side's bases.
+NearBaseKm = 40
+
+
 [Points]
 ## Change the in-game score for pilots, repairs, deploys, supply drops, spotting and jamming bonuses and base captures to the values below. Funds stay as the game pays them. OFF = the game's own score. The amounts below only apply once this is on.
 Enabled = false
@@ -217,6 +269,15 @@ DeployUnit = 25
 
 ## Score per naval supply or ammo drop (gated by DeployGateSeconds).
 SupplyDrop = 25
+
+## In-game score per ammo drop, if it should differ from SupplyDrop. Blank = the same.
+AmmoDrop = 
+
+## Deploys and supply drops only score once they are down and still alive. Off = they score as they leave the aircraft.
+LandedOnly = false
+
+## Units and supplies carried on a sling for 500 m or more score like a drop from the cargo bay when they are let go, once per unit and mission.
+SlingLoads = false
 
 ## Deploys and supply drops only score from this many seconds after the dropping aircraft spawned.
 DeployGateSeconds = 120

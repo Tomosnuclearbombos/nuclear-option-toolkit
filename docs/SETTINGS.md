@@ -1,6 +1,6 @@
 # Settings guide
 
-All 126 settings, in plain English. They're in the dashboard under **Settings → Game Settings**, and
+All 145 settings, in plain English. They're in the dashboard under **Settings → Game Settings**, and
 this page is the same list written out.
 
 Each one gives the name, what it does, and the value it ships with. You can change them while the
@@ -8,8 +8,8 @@ server is running, and most take effect on the next tick. The few that need a re
 
 ## Contents
 
-- [Messages & Feed](#messages--feed), 5 settings
-- [Scoring & Ranks](#scoring--ranks), 18 settings
+- [Messages & Feed](#messages--feed), 21 settings
+- [Scoring & Ranks](#scoring--ranks), 21 settings
 - [Rank + Fund catch-up](#rank--fund-catch-up), 3 settings
 - [Match](#match), 14 settings
 - [End of Match & Votes](#end-of-match--votes), 7 settings
@@ -20,6 +20,11 @@ server is running, and most take effect on the next tick. The few that need a re
 - [AI & Performance](#ai--performance), 35 settings
 
 ## Messages & Feed
+
+### Coloured rank tags
+Shows the rank tag in its colour. On by default. With the colour code in the tag the game's text to speech does not read that player's lines when the chat filter is on; turn this off for plain tags.
+
+*Default: `on`*
 
 ### Custom chat
 Off by default since game 0.35. ON = the plugin writes its own chat and join lines (faction colours; rank tags when the rank ladder is on). OFF = chat stays completely native - no rewriting at all.
@@ -36,11 +41,6 @@ Sets each player's server tag to their rank. Rank only. The game shows it in cha
 
 *Default: `on`*
 
-### Coloured rank tags
-Shows the rank tag in its colour. On by default. With the colour code in the tag the game's text to speech does not read that player's lines when the chat filter is on; turn this off for plain tags.
-
-*Default: `on`*
-
 ### Remote command for the bot
 Registers the "nukestats" remote command on the game's remote-command port, so the bot can send plugin commands straight to the game instead of dropping plugin_cmd files (it falls back to the files on its own). Anyone who can reach the remote-command port can run plugin commands through it, and in the standard setup the relay port is reachable from the internet. Turn this off if you don't want that: the bot then sends plugin commands as plugin_cmd files. Needs a game server restart to apply.
 
@@ -50,6 +50,86 @@ Registers the "nukestats" remote command on the game's remote-command port, so t
 Replaces a whole message with a canned line if it contains a racist slur; ordinary swearing is left alone.
 
 *Default: `on`*
+
+### Task Board link: Enable
+The link with the Task Board mod: its players' tasks, requests, calls for help and pings are passed on to teammates who don't have it, as the switches below say. Off: the mod posts its own lines of team chat instead. On its own this changes nothing in chat: turn on Lines of text, Markers or both.
+
+*Default: `off`*
+
+### Task Board link: Line for help calls
+With Lines of text on: a line when somebody calls for help.
+
+*Default: `on`*
+
+### Task Board link: Line for pings
+With Lines of text on: a line when somebody pings a place or a unit.
+
+*Default: `on`*
+
+### Task Board link: Line for requests
+With Lines of text on: a line when somebody asks for a task, wingmen or an escort.
+
+*Default: `on`*
+
+### Task Board link: Line for tasks
+With Lines of text on: a line when somebody sets a task, or joins or escorts a teammate.
+
+*Default: `on`*
+
+### Task Board link: Lines of text
+Tell the player's side in a server line, in place of the mod's own team chat. Each player can turn the lines off for themselves with /menu pings|off. Off: players of the mod can still send their own line of team chat, with its TEAM CHAT button.
+
+*Default: `off`*
+
+### Task Board link: Lines on for new players
+Whether players who never chose get the lines. Anyone who has used /menu pings keeps their choice.
+
+*Default: `on`*
+
+### Task Board link: Marker on help calls
+With Markers on: the marker on a pilot who calls for help. On from the next mission, off at once.
+
+*Default: `on`*
+
+### Task Board link: Marker on pinged enemies
+With Markers on: the marker on a pinged enemy. On from the next mission, off at once.
+
+*Default: `on`*
+
+### Task Board link: Markers
+Show players without the mod the game's own marker on a pinged enemy and on a pilot who calls for help. Each player can turn them off with /menu markers|off. The Objectives tab gets a line for each of the two, and joining downloads about 100 KB more. Turning it on takes effect from the next mission; turning it off is instant. Buildings that belong to the map can be marked from the second mission on that map.
+
+*Default: `off`*
+
+### Task Board link: Markers on for new players
+Whether players who never chose see the markers. Anyone who has used /menu markers keeps their choice.
+
+*Default: `on`*
+
+### Task Board link: Ping by locking twice
+A pilot without the mod pings a target by locking it, unlocking it and locking it again within 3 seconds.
+
+*Default: `on`*
+
+### Task Board link: Server tasks
+The server suggests tasks to each side, from its objectives and from what it can see of the enemy. Players with the Task Board mod find them on its TASKS page, and any number can join the same one. Needs Task Board link: Enable as well.
+
+*Default: `off`*
+
+### Task Board link: Server tasks: Distance from a base (km)
+Enemy vehicles and planes count from this near one of the side's bases.
+
+*Default: `40`, range 5–200*
+
+### Task Board link: Server tasks: Look every (s)
+How often the server looks for something to suggest.
+
+*Default: `10`, range 5–60*
+
+### Task Board link: Server tasks: Most at once
+How many server tasks a side has at once. 0 = none.
+
+*Default: `8`, range 0–12*
 
 ## Scoring & Ranks
 
@@ -68,6 +148,21 @@ Bonus rank points for the match's third-highest scorer, whichever side. Needs Aw
 
 *Default: `100`, range 0–5000*
 
+### Give money to a teammate (/give)
+Players can give some of their in-game funds to a teammate with /give player amount (in millions), up to what they have.
+
+*Default: `off`*
+
+### In-game score changes
+OFF by default (the game's own score). ON = the in-game score for collected and returned pilots, repairs, deploys, supply drops, spotting and jamming bonuses and base captures is replaced by the amounts in the Points rows below. Funds stay as the game pays them. None of the Points amounts do anything until this is on.
+
+*Default: `off`*
+
+### Plane back for a rescued pilot
+Only applies when In-game score changes is on. A downed pilot brought home puts one plane of that type back in the stock of the side that brought them home, one per downed aircraft.
+
+*Default: `off`*
+
 ### Score Gain Clamp (per second)
 Hard cap on score one player can bank per second of match time; anything above is logged and flagged but never credited. Lower it during a live exploit incident. Needs a bot restart to apply.
 
@@ -78,13 +173,28 @@ A single score update above this many points per second is flagged in the activi
 
 *Default: `1000`, range 10–100000*
 
-### Win Points
-Rank points to every player on the winning side at match end (server rank, not in-game score). Needs Award: Win / Placement Points ON or they are discarded.
+### Score: ammo drop
+Only applies when In-game score changes is on. In-game score per ammo drop, if it should differ from Score: supply drop. Blank = the same.
 
-*Default: `200`, range 0–2000*
+*Default: ``*
 
-### In-game score changes
-OFF by default (the game's own score). ON = the in-game score for collected and returned pilots, repairs, deploys, supply drops, spotting and jamming bonuses and base captures is replaced by the amounts in the Points rows below. Funds stay as the game pays them. None of the Points amounts do anything until this is on.
+### Score: base capture
+Only applies when In-game score changes is on. In-game score per player credited with a base capture, replacing the game's share.
+
+*Default: `150`, range 0–1000*
+
+### Score: deploy wait (s)
+Only applies when In-game score changes is on. Deploys and supply drops only score from this many seconds after the dropping aircraft spawned, so spawning and dropping straight away earns nothing.
+
+*Default: `120`, range 0–1800*
+
+### Score: jamming bonus
+Only applies when In-game score changes is on. In-game score per jamming bonus, replacing the game's value.
+
+*Default: `15`, range 0–200*
+
+### Score: only once landed
+Only applies when In-game score changes is on. Deploys and supply drops only score once they are down and still alive. Off = they score as they leave the aircraft.
 
 *Default: `off`*
 
@@ -103,45 +213,30 @@ Only applies when In-game score changes is on. In-game score per completed repai
 
 *Default: `25`, range 0–500*
 
-### Score: unit deployed
-Only applies when In-game score changes is on. In-game score per unit deployed from cargo. Only counts once the dropping aircraft has been up for Score: deploy wait.
+### Score: sling loads
+Only applies when In-game score changes is on. Units and supplies carried on a sling for 500 m or more score like a drop from the cargo bay when they are let go, once per unit and mission.
 
-*Default: `25`, range 0–500*
-
-### Score: supply drop
-Only applies when In-game score changes is on. In-game score per naval supply or ammo drop. Only counts once the dropping aircraft has been up for Score: deploy wait.
-
-*Default: `25`, range 0–500*
-
-### Score: deploy wait (s)
-Only applies when In-game score changes is on. Deploys and supply drops only score from this many seconds after the dropping aircraft spawned, so spawning and dropping straight away earns nothing.
-
-*Default: `120`, range 0–1800*
+*Default: `off`*
 
 ### Score: spotting bonus
 Only applies when In-game score changes is on. In-game score per spotting bonus (the game pays it when the spotting threshold is reached), replacing the game's value.
 
 *Default: `5`, range 0–200*
 
-### Score: jamming bonus
-Only applies when In-game score changes is on. In-game score per jamming bonus, replacing the game's value.
+### Score: supply drop
+Only applies when In-game score changes is on. In-game score per naval supply or ammo drop. Only counts once the dropping aircraft has been up for Score: deploy wait.
 
-*Default: `15`, range 0–200*
+*Default: `25`, range 0–500*
 
-### Score: base capture
-Only applies when In-game score changes is on. In-game score per player credited with a base capture, replacing the game's share.
+### Score: unit deployed
+Only applies when In-game score changes is on. In-game score per unit deployed from cargo. Only counts once the dropping aircraft has been up for Score: deploy wait.
 
-*Default: `150`, range 0–1000*
+*Default: `25`, range 0–500*
 
-### Give money to a teammate (/give)
-Players can give some of their in-game funds to a teammate with /give player amount (in millions), up to what they have.
+### Win Points
+Rank points to every player on the winning side at match end (server rank, not in-game score). Needs Award: Win / Placement Points ON or they are discarded.
 
-*Default: `off`*
-
-### Plane back for a rescued pilot
-Only applies when In-game score changes is on. A downed pilot brought home puts one plane of that type back in the stock of the side that brought them home, one per downed aircraft.
-
-*Default: `off`*
+*Default: `200`, range 0–2000*
 
 ## Rank + Fund catch-up
 

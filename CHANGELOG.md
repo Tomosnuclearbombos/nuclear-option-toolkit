@@ -2,6 +2,15 @@
 
 What changed in each public release. Every GitHub release shows its own section from this file.
 
+## [3.2.0] 2026-12-28
+
+* **Link with the Task Board mod.** Tasks, requests, pings and calls for help from players with the mod are shown to teammates without it, as lines of text, as the game's own markers, or both. Pilots without the mod can ping a target by locking it, unlocking it and locking it again within 3 seconds. Off by default: turn on `Pings.Enabled`, then `Pings.Messages` for the lines, `Pings.Markers` for the markers, or both.
+* **Server tasks to join.** The server can suggest tasks to each side, from its objectives and from what it can see of the enemy. Players with the Task Board mod find them on its TASKS page, and several can join the same one. Off by default: turn on `Pings.Enabled` and `Requests.Enabled`.
+* **`/menu`.** While the link is on, each player can turn the lines and the markers off for themselves with `/menu pings|off` and `/menu markers|off`. `/menu` on its own shows what is on, and their choice is saved.
+* **More choices for the in-game score.** With `Points.Enabled` on you can give ammo drops their own score (`Points.AmmoDrop`), pay drops only once they have landed (`Points.LandedOnly`) and pay sling loads (`Points.SlingLoads`). They start blank and off, so nothing changes until you set them.
+* **No false deaths at a map change.** A plane that was in the air when the map changed could be counted as a death.
+* **No landing bonus for a destroyed plane.** A wreck near its own base could still get it.
+
 ## [3.1.1] 2026-12-25
 
 * **Player names come from the player's own game.** The plugin uses the name the player's game sends when they join and passes it to the bot, so a rename shows at the next join. The old name is kept with their record.

@@ -22,7 +22,8 @@ namespace NukeStats
     internal static class Points
     {
         internal static ConfigEntry<bool>  Enabled;
-        internal static ConfigEntry<bool> ReturnPlane;
+        internal static ConfigEntry<bool> ReturnPlane, LandedOnly, SlingLoads;
+        internal static ConfigEntry<string> AmmoDrop;
         internal static ConfigEntry<float> PilotCollected, PilotReturned, Repair, DeployUnit, SupplyDrop, ReconBonus, JammingBonus, Capture;
         internal static ConfigEntry<int>   DeployGateSeconds;
 
@@ -49,6 +50,9 @@ namespace NukeStats
             Repair         = config.Bind("Points", "Repair", 25f, "Score per completed repair, replacing the game's value. No limit. Only used while Points.Enabled is on.");
             DeployUnit     = config.Bind("Points", "DeployUnit", 25f, "Score per unit deployed from cargo (gated by DeployGateSeconds). Only used while Points.Enabled is on.");
             SupplyDrop     = config.Bind("Points", "SupplyDrop", 25f, "Score per naval supply or ammo drop (gated by DeployGateSeconds). Only used while Points.Enabled is on.");
+            AmmoDrop       = config.Bind("Points", "AmmoDrop", "", "Score per ammo drop, if it should differ from SupplyDrop. Blank (default) = the same as SupplyDrop. Only used while Points.Enabled is on. Live.");
+            LandedOnly     = config.Bind("Points", "LandedOnly", false, "Deploys and supply drops only score once they are down and still alive. Off (default) = they score as they leave the aircraft. Only used while Points.Enabled is on. Live.");
+            SlingLoads     = config.Bind("Points", "SlingLoads", false, "Units and supplies carried on a sling for 500 m or more score like a drop from the cargo bay when they are let go, once per unit and mission. Off by default. Only used while Points.Enabled is on. Live.");
             DeployGateSeconds = config.Bind("Points", "DeployGateSeconds", 120, "Deploys and supply drops only score from this many seconds after the dropping aircraft spawned. Only used while Points.Enabled is on.");
             ReconBonus     = config.Bind("Points", "ReconBonus", 5f, "Score per spotting bonus (the game pays it when the spotting threshold is reached), replacing the game's value. Only used while Points.Enabled is on.");
             JammingBonus   = config.Bind("Points", "JammingBonus", 15f, "Score per jamming bonus, replacing the game's value. Only used while Points.Enabled is on.");
@@ -64,7 +68,7 @@ namespace NukeStats
         // Every mission change: nothing carries over.
         internal static void Reset()
         {
-            _loads.Clear(); _pilotsSeen.Clear(); _spawned.Clear(); _planesOwed.Clear();
+            _loads.Clear(); _pilotsSeen.Clear(); _spawned.Clear(); _planesOwed.Clear(); _dropPaid.Clear(); _slingFrom.Clear(); _landing.Clear();
         }
 
         // Player.SetAircraft postfix: the new aircraft's spawn time, for the deploy gate.
@@ -124,10 +128,12 @@ namespace NukeStats
         // pays PilotReturned per pilot, once. A destroyed or abandoned aircraft (or one its player left) loses them.
         internal static void Tick()
         {
-            if (_loads.Count == 0) return;
+            if (_loads.Count == 0 && _landing.Count == 0) return;
             float now = Time.time;
             if (now < _nextTick) return;
             _nextTick = now + 1f;
+            if (_landing.Count > 0) LandingTick();
+            if (_loads.Count == 0) return;
             try
             {
                 List<int> done = null;
@@ -185,8 +191,38 @@ namespace NukeStats
             }
         }
 
+        // A unit scores once per mission, whether it came out of a cargo bay or off a sling, and a sling load only after SlingMetres, so
+        // lifting parked vehicles and letting go is no farm.
+        static readonly HashSet<PersistentID> _dropPaid = new HashSet<PersistentID>();
+        static readonly Dictionary<PersistentID, (int acId, GlobalPosition at)> _slingFrom = new Dictionary<PersistentID, (int, GlobalPosition)>();
+        const float SlingMetres = 500f;
+
         // CargoPointsPatch postfix: runs once per item that leaves a cargo aircraft, on the server.
-        internal static void OnCargoDeployed(Unit carrier, Unit cargoUnit)
+        internal static void OnCargoDeployed(Unit carrier, Unit cargoUnit) => Drop(carrier, cargoUnit, "");
+
+        // SlingPointsPatch, on the server: hooked = the place is noted, let go by a flying plane = a drop.
+        internal static void OnSling(Aircraft ac, Unit load, bool wasSlung, bool attached)
+        {
+            if (!On || !SlingLoads.Value || ac == null || load == null || !ac.IsServer || wasSlung == attached) return;
+            try
+            {
+                var id = load.persistentID;
+                if (attached) { _slingFrom[id] = (ac.GetInstanceID(), load.GlobalPosition()); return; }
+                if (!_slingFrom.TryGetValue(id, out var from)) return;
+                _slingFrom.Remove(id);
+                if (from.acId != ac.GetInstanceID() || ac.disabled || load.disabled || _dropPaid.Contains(id)) return;   // a crash is no delivery
+                float m = FastMath.Distance(from.at, load.GlobalPosition());
+                if (m < SlingMetres)
+                {
+                    if (ac.Player != null) NukeStatsPlugin.Log?.LogInfo($"[points] no score for {NukeStatsPlugin.RawNameOf(ac.Player)}'s sling load {load.unitName}: carried {m:0} m, scores from {SlingMetres:0} m");
+                    return;
+                }
+                Drop(ac, load, " by sling");
+            }
+            catch (Exception e) { NukeStatsPlugin.Log?.LogError("[points] OnSling: " + e); }
+        }
+
+        static void Drop(Unit carrier, Unit cargoUnit, string how)
         {
             if (!On || carrier == null || cargoUnit == null) return;
             try
@@ -202,6 +238,7 @@ namespace NukeStats
                 bool unit = !supply && cargoUnit is GroundVehicle;
                 if (!supply && !unit) return;                            // fuel containers are not on the list
                 string what = supply ? (rearmer.Naval ? "naval supply drop" : "ammo drop") : "unit deployed";
+                what += how;
                 string sid = NukeStatsPlugin.Sid(p);
                 float age = -1f;
                 if (!string.IsNullOrEmpty(sid) && _spawned.TryGetValue(sid, out var s) && s.acId == ac.GetInstanceID()) age = Time.time - s.t;
@@ -211,15 +248,55 @@ namespace NukeStats
                     NukeStatsPlugin.Log?.LogInfo($"[points] no score for {NukeStatsPlugin.RawNameOf(p)}'s {what}: {(age < 0f ? "spawn time unknown" : $"{age:0}s after spawning")}, scores from {gate}s");
                     return;
                 }
-                float pts = supply ? SupplyDrop.Value : DeployUnit.Value;
-                // The client picks the popup words per reward type and has none for a deploy. Supply drops show the game's
-                // "Resupplied units +25.0"; a unit deploy uses the kill style, which names the unit ("M12 Jackknife +25.0")
-                // and plays the kill sound. Only the popup: our kill tracking hooks ReportKillAction, which this never calls.
-                Pay(p, cargoUnit, pts, supply ? FactionHQ.RewardType.Supply : FactionHQ.RewardType.Kill);
-                NukeStatsPlugin.Log?.LogInfo($"[points] +{pts:0.#} {NukeStatsPlugin.RawNameOf(p)}: {what} ({cargoUnit.unitName}, {age:0}s after spawning)");
+                if (!_dropPaid.Add(cargoUnit.persistentID)) return;
+                float pts = !supply ? DeployUnit.Value : rearmer.Naval ? SupplyDrop.Value : AmmoScore();
+                var l = new Landing { p = p, u = cargoUnit, pts = pts, supply = supply, what = $"{what} ({cargoUnit.unitName}, {age:0}s after spawning)", t = Time.time, y = float.NaN };
+                if (LandedOnly.Value) _landing.Add(l); else PayDrop(l);
             }
             catch (Exception e) { NukeStatsPlugin.Log?.LogError("[points] OnCargoDeployed: " + e); }
         }
+
+        // LandedOnly: what leaves the aircraft scores once it is down and alive, not as it goes out.
+        sealed class Landing { internal Player p; internal Unit u; internal float pts, t, y; internal bool supply; internal string what; internal int still; }
+        static readonly List<Landing> _landing = new List<Landing>();
+        const int LandedSeconds = 3; const float LandedMaxWait = 300f;
+
+        static void LandingTick()                                      // 1 Hz
+        {
+            for (int i = _landing.Count - 1; i >= 0; i--)
+            {
+                var l = _landing[i];
+                try
+                {
+                    if (l.p == null) { _landing.RemoveAt(i); continue; }                       // left the server
+                    if (l.u == null || l.u.disabled)
+                    {
+                        _landing.RemoveAt(i);
+                        NukeStatsPlugin.Log?.LogInfo($"[points] no score for {NukeStatsPlugin.RawNameOf(l.p)}'s {l.what}: destroyed before it was down");
+                        continue;
+                    }
+                    float y = l.u.GlobalPosition().y;
+                    l.still = Mathf.Abs(y - l.y) < 1f ? l.still + 1 : 0;                       // NaN on the first look: not still
+                    l.y = y;
+                    if (l.still < LandedSeconds && Time.time - l.t < LandedMaxWait) continue;
+                    _landing.RemoveAt(i);
+                    PayDrop(l);
+                }
+                catch (Exception e) { _landing.RemoveAt(i); NukeStatsPlugin.Log?.LogError("[points] LandingTick: " + e); }
+            }
+        }
+
+        static void PayDrop(Landing l)
+        {
+            // The client picks the popup words per reward type and has none for a deploy. Supply drops show the game's
+            // "Resupplied units +25.0"; a unit deploy uses the kill style, which names the unit ("M12 Jackknife +25.0")
+            // and plays the kill sound. Only the popup: our kill tracking hooks ReportKillAction, which this never calls.
+            Pay(l.p, l.u, l.pts, l.supply ? FactionHQ.RewardType.Supply : FactionHQ.RewardType.Kill);
+            NukeStatsPlugin.Log?.LogInfo($"[points] +{l.pts:0.#} {NukeStatsPlugin.RawNameOf(l.p)}: {l.what}");
+        }
+
+        // blank or not a number = the same as a naval supply drop
+        static float AmmoScore() => float.TryParse((AmmoDrop.Value ?? "").Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) && v >= 0f && v <= 500f ? v : SupplyDrop.Value;
 
         // Score only: no funds (allocation 0), through RewardPlayer so the score popup, the sortie score and our own
         // score event to the bot all happen the way they do for the game's rewards.
@@ -251,6 +328,42 @@ namespace NukeStats
             NukeStatsPlugin.Trace("CargoPointsPatch");
             if (!_fired) { _fired = true; NukeStatsPlugin.Log?.LogInfo("[diag] cargo deploy hooked (deploy and supply drop points)"); }
             Points.OnCargoDeployed(__0, __instance);
+        }
+    }
+
+    // Sling loads. Unit.AttachOrDetachSlingHook is overridden by the two kinds of load and runs on the server for every hook-up and
+    // release (Aircraft.ApplySlingLoadAttachment).
+    [HarmonyPatch]
+    internal static class SlingPointsPatch
+    {
+        static System.Collections.Generic.IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            foreach (var t in new[] { typeof(GroundVehicle), typeof(Container) })
+                yield return AccessTools.DeclaredMethod(t, "AttachOrDetachSlingHook", new[] { typeof(Aircraft), typeof(bool) }) ?? throw new System.MissingMethodException(t.Name, "AttachOrDetachSlingHook");
+        }
+        static void Prefix(Unit __instance, out bool __state) { __state = false; try { __state = __instance.IsSlung(); } catch { } }
+        static bool _fired;
+        static void Postfix(Unit __instance, Aircraft __0, bool __1, bool __state)
+        {
+            if (!_fired) { _fired = true; NukeStatsPlugin.Log?.LogInfo("[diag] sling hook-up hooked (sling load points)"); }
+            Points.OnSling(__0, __instance, __state, __1);
+        }
+    }
+
+    // A destroyed plane near its own base still got the landing bonus, from the crew's exit (Aircraft.ReturnToInventory) or from a rearm
+    // request that keeps running on the wreck (Unit, Rearmer.ProcessRearmRequest). Both end here.
+    [HarmonyPatch(typeof(Aircraft), "SuccessfulSortie")]
+    internal static class NoBonusForWrecksPatch
+    {
+        static bool Prefix(Aircraft __instance)
+        {
+            try
+            {
+                if (!__instance.disabled) return true;
+                NukeStatsPlugin.Log?.LogInfo("[points] no landing bonus: the plane is destroyed (" + (__instance.Player != null ? NukeStatsPlugin.RawNameOf(__instance.Player) : "no pilot") + ", " + __instance.definition?.unitName + ")");
+                return false;
+            }
+            catch { return true; }
         }
     }
 }
